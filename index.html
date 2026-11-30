@@ -121,7 +121,7 @@
 
     <p class="disclaimer">
       ※ 알레르기 경고는 메뉴명 키워드 기반 추정이며, 소스·조미료 등 숨은 원재료가 포함될 수 있으므로 정확한 정보는 식당 영양사실에 확인하세요.<br />
-      ※ 품절 예상 시간 및 추정 칼로리는 참고용 모델 계산값입니다.
+      ※ 천원의 아침밥 잔여량은 절단 정규분포(피크 08:45, 표준편차 25분) 기반 예측 모델이며, 품절 예상 시간 및 추정 칼로리는 참고용 계산값입니다.
     </p>
   </div>
 
@@ -195,12 +195,54 @@
       return targetKey > todayKey ? "future" : "past";
     }
 
-   function escapeHtml(str) {
+    function escapeHtml(str) {
       return String(str)
-        .replace(/&/g, "&")
-        .replace(/</g, "<")
-        .replace(/>/g, ">")
-        .replace(/"/g, '"');
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // 오차함수 erf(x) 근사 (Abramowitz & Stegun)
+    function erf(x) {
+      const sign = x >= 0 ? 1 : -1;
+      const ax = Math.abs(x);
+      const a1 = 0.254829592;
+      const a2 = -0.284496736;
+      const a3 = 1.421413741;
+      const a4 = -1.453152027;
+      const a5 = 1.061405429;
+      const p = 0.3275911;
+
+      const t = 1.0 / (1.0 + p * ax);
+      const y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-ax * ax);
+      return sign * y;
+    }
+
+    // 정규분포 누적분포함수(CDF)
+    function normalCDF(x, mean, std) {
+      return 0.5 * (1 + erf((x - mean) / (std * Math.sqrt(2))));
+    }
+
+    // 천원의 아침밥 절단 정규분포 기반 잔여량 예측 (총 300개, 08:00~10:00, 피크 08:45, 표준편차 25분)
+    function predictBreakfastRemaining(currentMins, checkinCount = 0) {
+      const TOTAL_QUOTA = 300;
+      const START_MIN = 8 * 60;      // 08:00 (480)
+      const END_MIN = 10 * 60;       // 10:00 (600)
+      const PEAK_MEAN = 8 * 60 + 45; // 08:45 (525)
+      const STD_DEV = 25;            // 25분
+
+      if (currentMins < START_MIN) return TOTAL_QUOTA;
+      if (currentMins >= END_MIN) return 0;
+
+      const cdfStart = normalCDF(START_MIN, PEAK_MEAN, STD_DEV);
+      const cdfEnd = normalCDF(END_MIN, PEAK_MEAN, STD_DEV);
+      const cdfNow = normalCDF(currentMins, PEAK_MEAN, STD_DEV);
+
+      const consumedRatio = (cdfNow - cdfStart) / (cdfEnd - cdfStart);
+      const baseRemaining = Math.round(TOTAL_QUOTA * (1 - consumedRatio));
+
+      return Math.max(0, baseRemaining - checkinCount);
     }
 
     // 3. 상태 관리 (실시간 공유 데이터는 AWS DynamoDB에서 불러옴)
@@ -307,10 +349,10 @@
       return { mealLabel, soldOutStr: fmt(predictedMin), alertStr: fmt(alertMin) };
     }
 
-    // 천원의 아침밥 배너 렌더링
+    // 천원의 아침밥 배너 렌더링 (총 300개 · 정규분포 기반 예측)
     function renderBreakfastBanner() {
       const box = document.getElementById("breakfastBox");
-      const totalQuota = 150;
+      const totalQuota = 300;
       const now = new Date();
       const day = now.getDay();
       const mins = now.getHours() * 60 + now.getMinutes();
@@ -336,8 +378,7 @@
         btnLabel = "08:00 오픈";
         btnDisabled = true;
       } else if (isOpen) {
-        const elapsedRatio = (mins - 480) / 120;
-        remaining = Math.max(0, Math.round(totalQuota * (1 - elapsedRatio)) - breakfastCheckedUsers.length);
+        remaining = predictBreakfastRemaining(mins, breakfastCheckedUsers.length);
         const pct = Math.round((remaining / totalQuota) * 100);
         if (remaining === 0) {
           statusDesc = `오늘 수량이 모두 소진되었습니다 (0 / ${totalQuota}개)`;
@@ -362,13 +403,13 @@
       box.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div>
-            <strong>🌅 천원의 아침밥 (학생식당 평일 08:00~10:00)</strong>
+            <strong>🌅 천원의 아침밥 (학생식당 평일 08:00~10:00 · 300식)</strong>
             <div style="font-size:0.9rem; opacity:0.95; margin-top:4px;">${statusDesc}</div>
           </div>
           <button class="btn btn-outline" id="breakfastCheckBtn" ${btnDisabled ? "disabled" : ""}>${btnLabel}</button>
         </div>
         <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
-        <small style="opacity:0.85;">※ 실시간 학생 체크인이 AWS DB에 공유됩니다 (계정당 1일 1회 체크).</small>
+        <small style="opacity:0.85;">※ 정규분포(피크 08:45) 예측 모델 + 실시간 체크인이 AWS DB에 공유됩니다 (1일 1회).</small>
       `;
 
       const checkBtn = document.getElementById("breakfastCheckBtn");
