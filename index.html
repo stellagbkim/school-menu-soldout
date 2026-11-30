@@ -392,4 +392,316 @@
           headers: { "Content-Type": "text/plain" },
           body: JSON.stringify({ action: "breakfast", dateKey: TODAY_KEY, email: currentUser.email })
         });
-        if (!res.ok) throw new Error
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        breakfastCheckedUsers = data.users || breakfastCheckedUsers;
+        renderBreakfastBanner();
+        showToast("천원의 아침밥 체크인이 실시간으로 반영되었습니다.");
+      } catch (e) {
+        console.error(e);
+        showToast("체크인 저장 중 오류가 발생했습니다.");
+      }
+    }
+
+    // 로그인 UI
+    function renderAuth() {
+      const area = document.getElementById("authArea");
+      if (currentUser) {
+        const allergies = Array.isArray(currentUser.allergies) ? currentUser.allergies : [];
+        const allergyTxt = allergies.length ? allergies.join(", ") : "없음";
+        area.innerHTML = `
+          <span style="font-size:0.85rem; margin-right:8px;">
+            ${escapeHtml(currentUser.name || "국민인")} (${escapeHtml(currentUser.email || "")}) | 알레르기: <strong>${escapeHtml(allergyTxt)}</strong>
+          </span>
+          <button class="btn btn-outline" onclick="openLogin()">설정</button>
+          <button class="btn btn-primary" onclick="logout()">로그아웃</button>
+        `;
+      } else {
+        area.innerHTML = `<button class="btn btn-primary" onclick="openLogin()">로그인 / 알레르기 설정</button>`;
+      }
+    }
+
+    function openLogin() {
+      document.getElementById("loginEmail").value = currentUser?.email || "";
+      document.getElementById("loginName").value = currentUser?.name || "";
+      const saved = Array.isArray(currentUser?.allergies) ? currentUser.allergies : [];
+      const box = document.getElementById("allergyCheckboxes");
+      box.innerHTML = Object.keys(ALLERGY_MAP).map(a => `
+        <label class="allergy-chip">
+          <input type="checkbox" value="${a}" ${saved.includes(a) ? "checked" : ""} />
+          ${a}
+        </label>
+      `).join("");
+      document.getElementById("loginModal").classList.add("open");
+    }
+
+    function closeLogin() { document.getElementById("loginModal").classList.remove("open"); }
+
+    async function loadSavedUser() {
+      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+      if (!email || !email.includes("@")) return alert("조회할 이메일을 입력하세요.");
+
+      const btn = document.getElementById("loadUserBtn");
+      btn.disabled = true;
+      btn.textContent = "조회 중...";
+
+      try {
+        const res = await fetch(`${API_URL}?email=${encodeURIComponent(email)}`);
+        if (res.status === 404) return showToast("저장된 계정이 없습니다. 새로 입력 후 저장하세요.");
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const { user } = await res.json();
+        document.getElementById("loginName").value = user.name || "";
+        const savedAllergies = user.allergies || [];
+        document.querySelectorAll("#allergyCheckboxes input").forEach(cb => {
+          cb.checked = savedAllergies.includes(cb.value);
+        });
+        showToast("AWS DB에서 기존 알레르기 설정을 불러왔습니다.");
+      } catch (e) {
+        console.error(e);
+        showToast("DB 조회 중 오류가 발생했습니다.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "불러오기";
+      }
+    }
+
+    async function saveLogin() {
+      const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+      const name = document.getElementById("loginName").value.trim() || "국민인";
+      if (!email || !email.includes("@")) return alert("알림을 받을 올바른 이메일을 입력하세요.");
+      const allergies = [...document.querySelectorAll("#allergyCheckboxes input:checked")].map(el => el.value);
+
+      const btn = document.getElementById("saveLoginBtn");
+      btn.disabled = true;
+      btn.textContent = "저장 중...";
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({ action: "save_user", email, name, allergies })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        currentUser = { email, name, allergies };
+        localStorage.setItem("kmu_user", JSON.stringify(currentUser));
+        closeLogin();
+        renderAuth();
+        renderBreakfastBanner();
+        renderMenus();
+        showToast(`${name}님 로그인 정보가 AWS DB에 저장되었습니다.`);
+      } catch (e) {
+        console.error(e);
+        alert("AWS DB 저장에 실패했습니다. F12 콘솔을 확인해 주세요.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "저장 및 로그인";
+      }
+    }
+
+    function logout() {
+      currentUser = null;
+      localStorage.removeItem("kmu_user");
+      renderAuth();
+      renderBreakfastBanner();
+      renderMenus();
+    }
+
+    // 하트 누르기 -> DynamoDB 저장 + AWS SES 확인 메일 발송
+    async function pressHeart(menuId, cornerName, menuText) {
+      if (!currentUser) {
+        showToast("하트 및 이메일 알림은 로그인 후 이용할 수 있습니다.");
+        return openLogin();
+      }
+      const list = heartDB[menuId] || [];
+      if (list.includes(currentUser.email)) {
+        return showToast("이미 하트를 누른 메뉴입니다. (계정당 1회 제한)");
+      }
+
+      const { soldOutStr, alertStr } = predictSoldOut(cornerName, menuText, list.length + 1, false);
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({
+            action: "heart",
+            menuId,
+            email: currentUser.email,
+            cornerName,
+            soldOutStr,
+            alertStr
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        heartDB[menuId] = data.hearts || [...list, currentUser.email];
+        renderMenus();
+
+        if (data.emailSent) {
+          showToast(`❤️ 하트 완료! ${currentUser.email}로 예약 확인 메일을 보냈습니다. 품절 제보 시 즉시 알림이 발송됩니다.`);
+        } else {
+          showToast(`❤️ 하트 완료! (실시간 반영됨 · 메일 미발송: SES 이메일 인증 필요)`);
+        }
+      } catch (e) {
+        console.error(e);
+        showToast("하트 처리 중 오류가 발생했습니다.");
+      }
+    }
+
+    // 품절 제보 -> DynamoDB 저장 + 하트 누른 사용자들에게 AWS SES 품절 알림 메일 일괄 발송
+    async function reportSoldOut(menuId, cornerName) {
+      if (!currentUser) {
+        showToast("품절 제보는 로그인 후 이용할 수 있습니다.");
+        return openLogin();
+      }
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({
+            action: "soldout",
+            menuId,
+            email: currentUser.email,
+            cornerName
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        soldOutReports[menuId] = true;
+        renderMenus();
+
+        const sentCount = data.notifiedCount || 0;
+        showToast(`품절 상태가 실시간 반영되었습니다. (하트 예약자 ${sentCount}명에게 품절 알림 메일 발송)`);
+      } catch (e) {
+        console.error(e);
+        showToast("품절 제보 중 오류가 발생했습니다.");
+      }
+    }
+
+    function renderMenus() {
+      const cafIdx = document.getElementById("cafeteriaSelect").value;
+      const dateStr = document.getElementById("dateSelect").value;
+      const caf = menuData.cafeterias[cafIdx];
+      const grid = document.getElementById("menuGrid");
+      grid.innerHTML = "";
+
+      if (!caf) return;
+
+      const dateStatus = compareDateWithToday(dateStr);
+      const isToday = dateStatus === "today";
+      let renderedCount = 0;
+
+      caf.corners.forEach(c => {
+        const dayMenu = c.menus[dateStr];
+        if (!dayMenu) return;
+        renderedCount += 1;
+
+        const menuText = dayMenu.items.join("\n");
+        const fullSearchText = `${c.corner} ${menuText}`;
+        const menuId = `${caf.name}_${c.corner}_${dateStr}`;
+        const hearts = heartDB[menuId] || [];
+        const hasLiked = currentUser && hearts.includes(currentUser.email);
+        const isSoldOut = Boolean(soldOutReports[menuId]);
+
+        const allergyHits = detectAllergies(fullSearchText);
+        const kcal = estimateKcal(fullSearchText);
+
+        const card = document.createElement("div");
+        card.className = `card ${allergyHits.length ? "allergy-alert" : ""}`;
+
+        let bottomHtml = "";
+        if (isToday) {
+          const { mealLabel, soldOutStr, alertStr } = predictSoldOut(c.corner, menuText, hearts.length, isSoldOut);
+          bottomHtml = `
+            <div class="meta-box">
+              ⏱️ 품절 예상${mealLabel ? ` (${mealLabel})` : ""}: <strong>${soldOutStr}</strong><br />
+              🔔 하트 시 알림 예정: <strong>${alertStr}</strong>${alertStr !== "-" ? " (품절 제보 시 즉시 메일)" : ""}
+            </div>
+            <div class="card-footer">
+              <button class="btn btn-heart ${hasLiked ? "liked" : ""}" data-action="heart">
+                ${hasLiked ? "❤️ 알림 예약됨" : "🤍 하트"} (${hearts.length})
+              </button>
+              <button class="btn btn-outline" data-action="soldout" ${isSoldOut ? "disabled" : ""}>
+                ${isSoldOut ? "품절됨" : "품절 제보"}
+              </button>
+            </div>
+          `;
+        } else {
+          const noticeMsg = dateStatus === "future"
+            ? "📅 예정된 식단입니다 (품절 예측·알림은 당일 제공)"
+            : "종료된 날짜의 식단입니다";
+          bottomHtml = `<div class="meta-muted">${noticeMsg}</div>`;
+        }
+
+        card.innerHTML = `
+          <div class="card-header">
+            <span class="corner-tag">${escapeHtml(c.corner)} ${escapeHtml(dayMenu.price || "")}</span>
+            <span class="kcal-tag">약 ${kcal} kcal</span>
+          </div>
+          ${allergyHits.length ? `
+            <div class="allergy-light">
+              <span class="red-dot"></span>
+              알레르기 주의: ${escapeHtml(allergyHits.join(", "))}
+            </div>
+          ` : ""}
+          <div class="menu-list">${escapeHtml(menuText)}</div>
+          ${bottomHtml}
+        `;
+
+        if (isToday) {
+          card.querySelector('[data-action="heart"]').addEventListener("click", () => {
+            pressHeart(menuId, c.corner, menuText);
+          });
+          card.querySelector('[data-action="soldout"]').addEventListener("click", () => {
+            reportSoldOut(menuId, c.corner);
+          });
+        }
+
+        grid.appendChild(card);
+      });
+
+      if (renderedCount === 0) {
+        grid.innerHTML = `<div class="empty-state">선택한 날짜(${escapeHtml(dateStr)})에는 운영되는 메뉴가 없습니다.</div>`;
+      }
+    }
+
+    async function init() {
+      renderAuth();
+      await syncLiveStatus();
+      renderBreakfastBanner();
+
+      try {
+        const res = await fetch("./menu.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("No menu.json");
+        menuData = await res.json();
+        document.getElementById("statusText").textContent = `국민대 홈페이지 동기화: ${menuData.updated_at}`;
+      } catch {
+        menuData = FALLBACK_DATA;
+        document.getElementById("statusText").textContent = "menu.json 대기 중 (샘플 식단 표시)";
+      }
+
+      const cafSelect = document.getElementById("cafeteriaSelect");
+      cafSelect.innerHTML = menuData.cafeterias.map((c, i) => `<option value="${i}">${escapeHtml(c.name)}</option>`).join("");
+      cafSelect.onchange = updateDateDropdown;
+      updateDateDropdown();
+    }
+
+    function updateDateDropdown() {
+      const caf = menuData.cafeterias[document.getElementById("cafeteriaSelect").value];
+      const dateSelect = document.getElementById("dateSelect");
+      dateSelect.innerHTML = caf.dates.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+
+      const todayMatch = caf.dates.find(d => compareDateWithToday(d) === "today");
+      if (todayMatch) dateSelect.value = todayMatch;
+
+      dateSelect.onchange = renderMenus;
+      renderMenus();
+    }
+
+    init();
+  </script>
+</body>
+</html>
