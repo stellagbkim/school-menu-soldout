@@ -30,7 +30,6 @@
     .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
     select { padding: 8px 12px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; }
 
-    /* 천원의 아침밥 배너 */
     .breakfast-banner {
       background: linear-gradient(135deg, #1d4ed8, #3b82f6); color: #fff;
       border-radius: 14px; padding: 18px; margin-bottom: 20px;
@@ -41,7 +40,6 @@
     .progress-bar { background: rgba(255,255,255,0.25); height: 12px; border-radius: 99px; overflow: hidden; margin: 10px 0; }
     .progress-fill { background: #fde047; height: 100%; transition: width 0.3s; }
 
-    /* 메뉴 카드 */
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
     .card {
       background: var(--card); border-radius: 14px; padding: 16px;
@@ -53,7 +51,6 @@
     .corner-tag { font-size: 0.8rem; font-weight: 700; color: var(--primary); background: #eff6ff; padding: 4px 8px; border-radius: 6px; }
     .kcal-tag { font-size: 0.78rem; color: #6b7280; background: #f3f4f6; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
 
-    /* 빨간 알레르기 경고등 */
     .allergy-light {
       display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px;
       background: #fee2e2; color: #b91c1c; font-weight: 700; font-size: 0.82rem;
@@ -70,7 +67,6 @@
     .meta-muted { background: #f3f4f6; color: #6b7280; border-radius: 8px; padding: 10px; font-size: 0.82rem; }
     .card-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 
-    /* 한 줄 평 & 별점 영역 */
     .review-section {
       background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
       padding: 10px; font-size: 0.82rem;
@@ -88,7 +84,6 @@
       margin-top: 24px; font-size: 0.8rem; color: #6b7280; line-height: 1.5;
     }
 
-    /* 모달 공통 */
     .modal-bg {
       display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
       justify-content: center; align-items: center; z-index: 100;
@@ -128,7 +123,6 @@
   </header>
 
   <div class="container">
-    <!-- 천원의 아침밥 수량 현황 (200개 기준) -->
     <section class="breakfast-banner" id="breakfastBox"></section>
 
     <div class="controls">
@@ -137,4 +131,102 @@
       <span id="statusText" style="font-size:0.85rem; color:#6b7280;"></span>
     </div>
 
-    <div class="grid"
+    <div class="grid" id="menuGrid"></div>
+
+    <p class="disclaimer">
+      * 천원의 아침밥(200식 기준)과 예상 품절 시각은 정규분포(CDF) 모델 및 사용자 제보 기반 추정치이며 실제 배식 상황과 다를 수 있습니다.<br />
+      * 알레르기 경고 및 추정 칼로리는 메뉴명 키워드 기준 참고 정보입니다.
+    </p>
+  </div>
+
+  <!-- 로그인 / 회원가입 모달 -->
+  <div class="modal-bg" id="authModal">
+    <div class="modal">
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" id="tabLogin" onclick="switchAuthTab('login')">로그인</button>
+        <button type="button" class="tab-btn" id="tabSignup" onclick="switchAuthTab('signup')">회원가입</button>
+      </div>
+      <form id="authForm">
+        <label for="authEmail">이메일 (학교·네이버·카카오 등)</label>
+        <input type="email" id="authEmail" required placeholder="example@kookmin.ac.kr" />
+
+        <div id="signupFields" style="display:none;">
+          <label for="authNickname">닉네임</label>
+          <input type="text" id="authNickname" placeholder="예: 곰돌이" />
+          <label for="authPassword">비밀번호</label>
+          <input type="password" id="authPassword" placeholder="비밀번호 입력" />
+          <label>알레르기 유발 식품 선택</label>
+          <div class="allergy-grid" id="allergyCheckboxes"></div>
+        </div>
+
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('authModal')">닫기</button>
+          <button type="submit" class="btn btn-primary" id="authSubmitBtn">확인</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 리뷰 쓰기 모달 -->
+  <div class="modal-bg" id="reviewModal">
+    <div class="modal">
+      <h3 style="margin-top:0;" id="reviewModalTitle">한 줄 평 & 별점 남기기</h3>
+      <form id="reviewForm">
+        <label for="reviewRating">별점</label>
+        <select id="reviewRating" class="full-select">
+          <option value="5">★★★★★ (5점)</option>
+          <option value="4">★★★★☆ (4점)</option>
+          <option value="3">★★★☆☆ (3점)</option>
+          <option value="2">★★☆☆☆ (2점)</option>
+          <option value="1">★☆☆☆☆ (1점)</option>
+        </select>
+
+        <label>빠른 태그</label>
+        <div class="tag-select-grid" id="reviewTagsBox"></div>
+
+        <label for="reviewComment">한 줄 평</label>
+        <input type="text" id="reviewComment" maxlength="100" placeholder="메뉴 맛이나 양을 짧게 남겨주세요" />
+
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('reviewModal')">취소</button>
+          <button type="submit" class="btn btn-primary">등록</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const API_BASE = ""; // 필요 시 API Gateway URL 입력 (예: "https://xxxx.execute-api.ap-southeast-2.amazonaws.com")
+    const ALLERGIES = ["난류", "우유", "메밀", "땅콩", "대두", "밀", "고등어", "게", "새우", "돼지고기", "복숭아", "토마토", "갑각류", "견과류"];
+    const REVIEW_TAGS = ["#가성비최고", "#양많음", "#칼칼함", "#담백함", "#재방문의사"];
+
+    const SAMPLE_MENUS = [
+      { id: "m1", cafeteria: "학생식당", date: "2026-12-07", corner: "코너1(한식)", items: "소불고기덮밥\n계란국\n배추김치\n깍두기" },
+      { id: "m2", cafeteria: "학생식당", date: "2026-12-07", corner: "코너2(일품)", items: "치킨카츠동\n미소된장국\n단무지" },
+      { id: "m3", cafeteria: "한울식당", date: "2026-12-07", corner: "A코너", items: "새우볶음밥\n짬뽕국물\n우유푸딩" },
+      { id: "m4", cafeteria: "청향", date: "2026-12-07", corner: "스낵/양식", items: "토마토치즈파스타\n마늘바게트\n피클" }
+    ];
+
+    let state = {
+      user: JSON.parse(localStorage.getItem("kmu_user") || "null"),
+      statusMap: JSON.parse(localStorage.getItem("kmu_status_cache") || "{}"),
+      likedIds: JSON.parse(localStorage.getItem("kmu_liked_cache") || "[]"),
+      breakfastCount: Number(localStorage.getItem("kmu_breakfast_count") || "48"),
+      reviewsMap: JSON.parse(localStorage.getItem("kmu_reviews_cache") || "{}"),
+      activeReviewMenuId: null
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&", "<": "<", ">": ">", '"': """, "'": "'"
+      }[ch]));
+    }
+
+    function erf(x) {
+      const sign = x >= 0 ? 1 : -1;
+      const absX = Math.abs(x);
+      const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+      const t = 1 / (1 + p * absX);
+      const y = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a
