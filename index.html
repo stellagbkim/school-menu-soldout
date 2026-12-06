@@ -118,7 +118,7 @@
 </head>
 <body>
   <header>
-    <h1>🍽️ 국민대 학식 품절 & 알레르기 알리미</h1>
+    <h1>🍽️ 국민대 학식 품절 &amp; 알레르기 알리미</h1>
     <div id="authArea"></div>
   </header>
 
@@ -139,7 +139,6 @@
     </p>
   </div>
 
-  <!-- 로그인 / 회원가입 모달 -->
   <div class="modal-bg" id="authModal">
     <div class="modal">
       <div class="tab-bar">
@@ -167,10 +166,9 @@
     </div>
   </div>
 
-  <!-- 리뷰 쓰기 모달 -->
   <div class="modal-bg" id="reviewModal">
     <div class="modal">
-      <h3 style="margin-top:0;" id="reviewModalTitle">한 줄 평 & 별점 남기기</h3>
+      <h3 style="margin-top:0;" id="reviewModalTitle">한 줄 평 &amp; 별점 남기기</h3>
       <form id="reviewForm">
         <label for="reviewRating">별점</label>
         <select id="reviewRating" class="full-select">
@@ -198,7 +196,6 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const API_BASE = ""; // 필요 시 API Gateway URL 입력 (예: "https://xxxx.execute-api.ap-southeast-2.amazonaws.com")
     const ALLERGIES = ["난류", "우유", "메밀", "땅콩", "대두", "밀", "고등어", "게", "새우", "돼지고기", "복숭아", "토마토", "갑각류", "견과류"];
     const REVIEW_TAGS = ["#가성비최고", "#양많음", "#칼칼함", "#담백함", "#재방문의사"];
 
@@ -209,7 +206,7 @@
       { id: "m4", cafeteria: "청향", date: "2026-12-07", corner: "스낵/양식", items: "토마토치즈파스타\n마늘바게트\n피클" }
     ];
 
-    let state = {
+    const state = {
       user: JSON.parse(localStorage.getItem("kmu_user") || "null"),
       statusMap: JSON.parse(localStorage.getItem("kmu_status_cache") || "{}"),
       likedIds: JSON.parse(localStorage.getItem("kmu_liked_cache") || "[]"),
@@ -219,22 +216,32 @@
     };
 
     function escapeHtml(str) {
-      return String(str ?? "").replace(/[&<>"']/g, (ch) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[ch]));
+      return String(str ?? "").replace(/[&<>"']/g, function(ch) {
+        if (ch === "&") return "&amp;";
+        if (ch === "<") return "&lt;";
+        if (ch === ">") return "&gt;";
+        if (ch === '"') return "&quot;";
+        return "&#39;";
+      });
     }
 
-   function erf(x) {
+    function erf(x) {
       const sign = x >= 0 ? 1 : -1;
       const absX = Math.abs(x);
-      const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+      const a1 = 0.254829592;
+      const a2 = -0.284496736;
+      const a3 = 1.421413741;
+      const a4 = -1.453152027;
+      const a5 = 1.061405429;
+      const p = 0.3275911;
       const t = 1 / (1 + p * absX);
       const y = 1 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-absX * absX);
       return sign * y;
     }
 
-    function normalCdf(minutesFromPeak, stdMinutes = 25) {
-      return 0.5 * (1 + erf(minutesFromPeak / (stdMinutes * Math.SQRT2)));
+    function normalCdf(minutesFromPeak, stdMinutes) {
+      const sd = stdMinutes || 25;
+      return 0.5 * (1 + erf(minutesFromPeak / (sd * Math.SQRT2)));
     }
 
     function showToast(msg) {
@@ -242,7 +249,7 @@
       el.textContent = msg;
       el.style.display = "block";
       clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => { el.style.display = "none"; }, 2800);
+      window._toastTimer = setTimeout(function() { el.style.display = "none"; }, 2800);
     }
 
     function openModal(id) { document.getElementById(id).classList.add("open"); }
@@ -259,36 +266,38 @@
     function initSelectors() {
       const cafSelect = document.getElementById("cafeteriaSelect");
       const dateSelect = document.getElementById("dateSelect");
-      const cafs = ["전체", ...new Set(SAMPLE_MENUS.map((m) => m.cafeteria))];
-      const dates = [...new Set(SAMPLE_MENUS.map((m) => m.date))];
+      const cafs = ["전체"].concat(Array.from(new Set(SAMPLE_MENUS.map(function(m) { return m.cafeteria; }))));
+      const dates = Array.from(new Set(SAMPLE_MENUS.map(function(m) { return m.date; })));
 
-      cafSelect.innerHTML = cafs.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
-      dateSelect.innerHTML = dates.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+      cafSelect.innerHTML = cafs.map(function(c) {
+        return '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + "</option>";
+      }).join("");
+      dateSelect.innerHTML = dates.map(function(d) {
+        return '<option value="' + escapeHtml(d) + '">' + escapeHtml(d) + "</option>";
+      }).join("");
 
       cafSelect.onchange = renderAll;
       dateSelect.onchange = renderAll;
     }
 
     function initModalOptions() {
-      document.getElementById("allergyCheckboxes").innerHTML = ALLERGIES.map((a) => `
-        <label class="allergy-chip"><input type="checkbox" name="allergy" value="${escapeHtml(a)}" /> ${escapeHtml(a)}</label>
-      `).join("");
+      document.getElementById("allergyCheckboxes").innerHTML = ALLERGIES.map(function(a) {
+        return '<label class="allergy-chip"><input type="checkbox" name="allergy" value="' + escapeHtml(a) + '" /> ' + escapeHtml(a) + "</label>";
+      }).join("");
 
-      document.getElementById("reviewTagsBox").innerHTML = REVIEW_TAGS.map((t) => `
-        <label class="tag-chip"><input type="checkbox" name="rtag" value="${escapeHtml(t)}" /> ${escapeHtml(t)}</label>
-      `).join("");
+      document.getElementById("reviewTagsBox").innerHTML = REVIEW_TAGS.map(function(t) {
+        return '<label class="tag-chip"><input type="checkbox" name="rtag" value="' + escapeHtml(t) + '" /> ' + escapeHtml(t) + "</label>";
+      }).join("");
     }
 
     function renderAuthArea() {
       const box = document.getElementById("authArea");
       if (state.user && state.user.email) {
-        const allergies = (state.user.allergies || []).join(", ") || "없음";
-        box.innerHTML = `
-          <span style="font-size:0.86rem; margin-right:8px;">${escapeHtml(state.user.nickname \vert{}\vert{} state.user.email)} (알레르기: ${escapeHtml(allergies)})</span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="logout()">로그아웃</button>
-        `;
+        const allergies = (state.user.allergies && state.user.allergies.length) ? state.user.allergies.join(", ") : "없음";
+        const name = state.user.nickname || state.user.email;
+        box.innerHTML = '<span style="font-size:0.86rem; margin-right:8px;">' + escapeHtml(name) + " (알레르기: " + escapeHtml(allergies) + ')</span><button type="button" class="btn btn-outline btn-sm" onclick="logout()">로그아웃</button>';
       } else {
-        box.innerHTML = `<button type="button" class="btn btn-primary btn-sm" onclick="openModal('authModal')">로그인 / 회원가입</button>`;
+        box.innerHTML = '<button type="button" class="btn btn-primary btn-sm" onclick="openModal(\'authModal\')">로그인 / 회원가입</button>';
       }
     }
 
@@ -309,20 +318,20 @@
       const minutesFromPeak = (now.getHours() * 60 + now.getMinutes()) - (8 * 60 + 45);
       const expectedRatio = normalCdf(minutesFromPeak, 25);
       const estSoldOutMin = remain <= 0 ? "품절" : (expectedRatio > 0.85 ? "09:40 이전 예상" : "09:50 전후 예상");
+      const disabledAttr = remain <= 0 ? "disabled" : "";
 
       const banner = document.getElementById("breakfastBox");
       banner.className = remain <= 0 ? "breakfast-banner closed" : "breakfast-banner";
-      banner.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <strong>🌅 천원의 아침밥 (200식 기준)</strong>
-          <span>잔여 <strong>${remain}</strong>식 / ${total}식 · 예상 품절: <strong>${escapeHtml(estSoldOutMin)}</strong></span>
-        </div>
-        <div class="progress-bar"><div class="progress-fill" style="width:${pct}%;"></div></div>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:0.85rem;">
-          <span>누적 체크인: ${served}명 (${pct}%)</span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="checkInBreakfast()" ${remain <= 0 ? "disabled" : ""}>아침밥 체크인 (+1)</button>
-        </div>
-      `;
+      banner.innerHTML =
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">' +
+          "<strong>🌅 천원의 아침밥 (200식 기준)</strong>" +
+          "<span>잔여 <strong>" + remain + "</strong>식 / " + total + "식 · 예상 품절: <strong>" + escapeHtml(estSoldOutMin) + "</strong></span>" +
+        "</div>" +
+        '<div class="progress-bar"><div class="progress-fill" style="width:' + pct + '%;"></div></div>' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:0.85rem;">' +
+          "<span>누적 체크인: " + served + "명 (" + pct + "%)</span>" +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="checkInBreakfast()" ' + disabledAttr + ">아침밥 체크인 (+1)</button>" +
+        "</div>";
     }
 
     function checkInBreakfast() {
@@ -334,30 +343,30 @@
     }
 
     function detectAllergies(text) {
-      const userAllergies = state.user?.allergies || [];
+      const userAllergies = (state.user && state.user.allergies) ? state.user.allergies : [];
       const matched = [];
-      if (userAllergies.includes("새우") && text.includes("새우")) matched.push("새우");
-      if (userAllergies.includes("우유") && (text.includes("우유") || text.includes("치즈"))) matched.push("우유");
-      if (userAllergies.includes("난류") && text.includes("계란")) matched.push("난류");
-      if (userAllergies.includes("밀") && (text.includes("파스타") || text.includes("바게트") || text.includes("카츠"))) matched.push("밀");
+      if (userAllergies.indexOf("새우") !== -1 && text.indexOf("새우") !== -1) matched.push("새우");
+      if (userAllergies.indexOf("우유") !== -1 && (text.indexOf("우유") !== -1 || text.indexOf("치즈") !== -1)) matched.push("우유");
+      if (userAllergies.indexOf("난류") !== -1 && text.indexOf("계란") !== -1) matched.push("난류");
+      if (userAllergies.indexOf("밀") !== -1 && (text.indexOf("파스타") !== -1 || text.indexOf("바게트") !== -1 || text.indexOf("카츠") !== -1)) matched.push("밀");
       return matched;
     }
 
     function estimateKcal(text) {
       let kcal = 420;
-      if (text.includes("덮밥") || text.includes("볶음밥")) kcal += 220;
-      if (text.includes("파스타") || text.includes("카츠")) kcal += 260;
-      if (text.includes("국") || text.includes("된장국")) kcal += 45;
+      if (text.indexOf("덮밥") !== -1 || text.indexOf("볶음밥") !== -1) kcal += 220;
+      if (text.indexOf("파스타") !== -1 || text.indexOf("카츠") !== -1) kcal += 260;
+      if (text.indexOf("국") !== -1 || text.indexOf("된장국") !== -1) kcal += 45;
       return kcal;
     }
 
     function toggleHeart(menuId) {
-      if (!state.user?.email) {
+      if (!state.user || !state.user.email) {
         openModal("authModal");
         showToast("하트 예약을 위해 먼저 이메일을 입력해 주세요.");
         return;
       }
-      if (state.likedIds.includes(menuId)) {
+      if (state.likedIds.indexOf(menuId) !== -1) {
         showToast("이미 하트를 누른 메뉴입니다.");
         return;
       }
@@ -368,88 +377,125 @@
       state.statusMap[menuId] = cur;
       localStorage.setItem("kmu_status_cache", JSON.stringify(state.statusMap));
       renderAll();
-      showToast(`${state.user.email} 계정으로 하트 예약이 등록되었습니다.`); }  function reportSoldOut(menuId) { const cur = state.statusMap[menuId] \vert{}\vert{} { hearts: 0, soldOut: false }; cur.soldOut = !cur.soldOut; state.statusMap[menuId] = cur; localStorage.setItem("kmu_status_cache", JSON.stringify(state.statusMap)); renderAll(); showToast(cur.soldOut ? "품절 제보가 반영되었습니다." : "품절 상태가 해제되었습니다."); }  function openReviewModal(menuId, cornerName) { state.activeReviewMenuId = menuId; document.getElementById("reviewModalTitle").textContent = `${cornerName} 한 줄 평 남기기`;
+      showToast(state.user.email + " 계정으로 하트 예약이 등록되었습니다.");
+    }
+
+    function reportSoldOut(menuId) {
+      const cur = state.statusMap[menuId] || { hearts: 0, soldOut: false };
+      cur.soldOut = !cur.soldOut;
+      state.statusMap[menuId] = cur;
+      localStorage.setItem("kmu_status_cache", JSON.stringify(state.statusMap));
+      renderAll();
+      showToast(cur.soldOut ? "품절 제보가 반영되었습니다." : "품절 상태가 해제되었습니다.");
+    }
+
+    function openReviewModal(menuId, cornerName) {
+      state.activeReviewMenuId = menuId;
+      document.getElementById("reviewModalTitle").textContent = cornerName + " 한 줄 평 남기기";
       document.getElementById("reviewComment").value = "";
-      document.querySelectorAll('input[name="rtag"]').forEach((cb) => { cb.checked = false; });
+      Array.prototype.forEach.call(document.querySelectorAll('input[name="rtag"]'), function(cb) { cb.checked = false; });
       openModal("reviewModal");
     }
 
-    document.getElementById("authForm").onsubmit = (e) => {
+    document.getElementById("authForm").onsubmit = function(e) {
       e.preventDefault();
       const email = document.getElementById("authEmail").value.trim();
       const nickname = document.getElementById("authNickname").value.trim() || email.split("@")[0];
-      const allergies = [...document.querySelectorAll('input[name="allergy"]:checked')].map((el) => el.value);
-      state.user = { email, nickname, allergies };
+      const allergies = Array.prototype.map.call(document.querySelectorAll('input[name="allergy"]:checked'), function(el) { return el.value; });
+      state.user = { email: email, nickname: nickname, allergies: allergies };
       localStorage.setItem("kmu_user", JSON.stringify(state.user));
       closeModal("authModal");
       renderAuthArea();
       renderAll();
-      showToast(`${email}로 로그인되었습니다.`); };  document.getElementById("reviewForm").onsubmit = (e) => { e.preventDefault(); const menuId = state.activeReviewMenuId; if (!menuId) return; const rating = Number(document.getElementById("reviewRating").value); const comment = document.getElementById("reviewComment").value.trim() \vert{}\vert{} "무난하게 잘 먹었습니다."; const tags = [...document.querySelectorAll('input[name="rtag"]:checked')].map((el) => el.value); const list = state.reviewsMap[menuId] \vert{}\vert{} []; list.unshift({ rating, comment, tags, writer: state.user?.nickname \vert{}\vert{} "익명", time: new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) }); state.reviewsMap[menuId] = list; localStorage.setItem("kmu_reviews_cache", JSON.stringify(state.reviewsMap)); closeModal("reviewModal"); renderAll(); showToast("리뷰가 등록되었습니다."); };  function renderMenus() { const caf = document.getElementById("cafeteriaSelect").value; const date = document.getElementById("dateSelect").value; const grid = document.getElementById("menuGrid"); const list = SAMPLE_MENUS.filter((m) => (caf === "전체" \vert{}\vert{} m.cafeteria === caf) && m.date === date);  document.getElementById("statusText").textContent = `총 ${list.length}개 코너 표시 중`;
+      showToast(email + "로 로그인되었습니다.");
+    };
+
+    document.getElementById("reviewForm").onsubmit = function(e) {
+      e.preventDefault();
+      const menuId = state.activeReviewMenuId;
+      if (!menuId) return;
+      const rating = Number(document.getElementById("reviewRating").value);
+      const comment = document.getElementById("reviewComment").value.trim() || "무난하게 잘 먹었습니다.";
+      const tags = Array.prototype.map.call(document.querySelectorAll('input[name="rtag"]:checked'), function(el) { return el.value; });
+      const list = state.reviewsMap[menuId] || [];
+      list.unshift({
+        rating: rating,
+        comment: comment,
+        tags: tags,
+        writer: (state.user && state.user.nickname) || "익명",
+        time: new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" })
+      });
+      state.reviewsMap[menuId] = list;
+      localStorage.setItem("kmu_reviews_cache", JSON.stringify(state.reviewsMap));
+      closeModal("reviewModal");
+      renderAll();
+      showToast("리뷰가 등록되었습니다.");
+    };
+
+    function renderMenus() {
+      const caf = document.getElementById("cafeteriaSelect").value;
+      const date = document.getElementById("dateSelect").value;
+      const grid = document.getElementById("menuGrid");
+      const list = SAMPLE_MENUS.filter(function(m) {
+        return (caf === "전체" || m.cafeteria === caf) && m.date === date;
+      });
+
+      document.getElementById("statusText").textContent = "총 " + list.length + "개 코너 표시 중";
 
       if (!list.length) {
-        grid.innerHTML = `<div class="empty-state">선택한 조건에 해당하는 식단 정보가 없습니다.</div>`;
+        grid.innerHTML = '<div class="empty-state">선택한 조건에 해당하는 식단 정보가 없습니다.</div>';
         return;
       }
 
-      grid.innerHTML = list.map((m) => {
+      grid.innerHTML = list.map(function(m) {
         const st = state.statusMap[m.id] || { hearts: 0, soldOut: false };
-        const liked = state.likedIds.includes(m.id);
+        const liked = state.likedIds.indexOf(m.id) !== -1;
         const matchedAllergies = detectAllergies(m.items);
         const kcal = estimateKcal(m.items);
         const reviews = state.reviewsMap[m.id] || [];
         const latest = reviews[0];
-        const avgRating = reviews.length ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1) : null;
+        const sumRatings = reviews.reduce(function(s, r) { return s + r.rating; }, 0);
+        const avgRating = reviews.length ? (sumRatings / reviews.length).toFixed(1) : null;
 
-        return `
-          <article class="card ${matchedAllergies.length ? "allergy-alert" : ""}">
-            <div class="card-header">
-              <span class="corner-tag">${escapeHtml(m.cafeteria)} ·${escapeHtml(m.corner)}</span>
-              <span class="kcal-tag">약 ${kcal} kcal</span>
-            </div>
-            ${matchedAllergies.length ? `
-              <div class="allergy-light"><span class="red-dot"></span>알레르기 주의: ${escapeHtml(matchedAllergies.join(", "))}</div>
-            ` : ""}
-            <div class="menu-list">${escapeHtml(m.items)}</div>
-            <div class="${st.soldOut ? "meta-muted" : "meta-box"}">
-              상태: <strong>${st.soldOut ? "품절" : "배식 중"}</strong> · 하트 예약: <strong>${st.hearts}</strong>명
-            </div>
-            <div class="card-footer">
-              <div style="display:flex; gap:6px;">
-                <button type="button" class="btn btn-heart btn-sm ${liked ? "liked" : ""}" onclick="toggle
-                reviews.length) : null;
+        const cardClass = matchedAllergies.length ? "card allergy-alert" : "card";
+        const allergyHtml = matchedAllergies.length
+          ? '<div class="allergy-light"><span class="red-dot"></span>알레르기 주의: ' + escapeHtml(matchedAllergies.join(", ")) + "</div>"
+          : "";
+        const statusBoxClass = st.soldOut ? "meta-muted" : "meta-box";
+        const statusLabel = st.soldOut ? "품절" : "배식 중";
+        const heartClass = liked ? "btn btn-heart btn-sm liked" : "btn btn-heart btn-sm";
+        const heartDisabled = liked ? "disabled" : "";
+        const soldOutBtnLabel = st.soldOut ? "품절 취소" : "품절 제보";
+        const ratingSummary = avgRating ? ("★ " + avgRating + " (" + reviews.length + "건)") : "아직 등록된 한 줄 평이 없습니다";
+        const writerTimeHtml = latest ? ('<span class="review-time">' + escapeHtml(latest.writer) + " · " + escapeHtml(latest.time) + "</span>") : "";
+        const tagsHtml = (latest && latest.tags && latest.tags.length)
+          ? ('<div class="review-tags">' + escapeHtml(latest.tags.join(" ")) + "</div>")
+          : "";
+        const commentHtml = latest ? ('<div class="review-comment">' + escapeHtml(latest.comment) + "</div>") : "";
 
-        return `
-          <article class="card ${matchedAllergies.length ? "allergy-alert" : ""}">
-            <div class="card-header">
-              <span class="corner-tag">${escapeHtml(m.cafeteria)} · ${escapeHtml(m.corner)}</span>
-              <span class="kcal-tag">약 ${kcal} kcal</span>
-            </div>
-            ${matchedAllergies.length ? `
-              <div class="allergy-light"><span class="red-dot"></span>알레르기 주의: ${escapeHtml(matchedAllergies.join(", "))}</div>
-            ` : ""}
-            <div class="menu-list">${escapeHtml(m.items)}</div>
-            <div class="${st.soldOut ? "meta-muted" : "meta-box"}">
-              상태: <strong>${st.soldOut ? "품절" : "배식 중"}</strong> · 하트 예약: <strong>${st.hearts}</strong>명
-            </div>
-            <div class="card-footer">
-              <div style="display:flex; gap:6px;">
-                <button type="button" class="btn btn-heart btn-sm ${liked ? "liked" : ""}" onclick="toggleHeart('${m.id}')" ${liked ? "disabled" : ""}>♥ ${st.hearts}</button>
-                <button type="button" class="btn btn-outline btn-sm" onclick="reportSoldOut('${m.id}')">${st.soldOut ? "품절 취소" : "품절 제보"}</button>
-              </div>
-              <button type="button" class="btn btn-outline btn-sm" onclick="openReviewModal('${m.id}', '${escapeHtml(m.corner)}')">리뷰 쓰기</button>
-            </div>
-            <div class="review-section">
-              <div class="review-top">
-                <strong>${avgRating ? `★ ${avgRating} (${reviews.length}건)` : "아직 등록된 한 줄 평이 없습니다"}</strong>
-                ${latest ? `<span class="review-time">${escapeHtml(latest.writer)} · ${escapeHtml(latest.time)}</span>` : ""}
-              </div>
-              ${latest ? `
-                ${latest.tags?.length ? `<div class="review-tags">${escapeHtml(latest.tags.join(" "))}</div>` : ""}
-                <div class="review-comment">${escapeHtml(latest.comment)}</div>
-              ` : ""}
-            </div>
-          </article>
-        `;
+        return (
+          '<article class="' + cardClass + '">' +
+            '<div class="card-header">' +
+              '<span class="corner-tag">' + escapeHtml(m.cafeteria) + " · " + escapeHtml(m.corner) + "</span>" +
+              '<span class="kcal-tag">약 ' + kcal + " kcal</span>" +
+            "</div>" +
+            allergyHtml +
+            '<div class="menu-list">' + escapeHtml(m.items) + "</div>" +
+            '<div class="' + statusBoxClass + '">상태: <strong>' + statusLabel + "</strong> · 하트 예약: <strong>" + st.hearts + "</strong>명</div>" +
+            '<div class="card-footer">' +
+              '<div style="display:flex; gap:6px;">' +
+                '<button type="button" class="' + heartClass + '" onclick="toggleHeart(\'' + m.id + '\')" ' + heartDisabled + ">♥ " + st.hearts + "</button>" +
+                '<button type="button" class="btn btn-outline btn-sm" onclick="reportSoldOut(\'' + m.id + '\')">' + soldOutBtnLabel + "</button>" +
+              "</div>" +
+              '<button type="button" class="btn btn-outline btn-sm" onclick="openReviewModal(\'' + m.id + "', '" + escapeHtml(m.corner) + '\')">리뷰 쓰기</button>' +
+            "</div>" +
+            '<div class="review-section">' +
+              '<div class="review-top"><strong>' + ratingSummary + "</strong>" + writerTimeHtml + "</div>" +
+              tagsHtml +
+              commentHtml +
+            "</div>" +
+          "</article>"
+        );
       }).join("");
     }
 
