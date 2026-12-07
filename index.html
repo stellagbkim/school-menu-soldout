@@ -152,6 +152,16 @@
       <label>비밀번호</label>
       <input type="password" id="loginPassword" placeholder="4자 이상 입력" />
 
+      <div id="forgotPasswordLink" style="text-align:right; margin-top:-6px; margin-bottom:8px;">
+        <button
+          type="button"
+          onclick="showForgotPassword()"
+          style="border:none; background:none; color:#2563eb; cursor:pointer; font-size:13px; padding:0;"
+        >
+          비밀번호를 잊으셨나요?
+        </button>
+      </div>
+
       <div id="signupOnlyFields" style="display:none;">
         <label>이름 / 닉네임</label>
         <input type="text" id="loginName" placeholder="국민인" />
@@ -162,6 +172,26 @@
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
         <button type="button" class="btn btn-outline" onclick="closeLogin()">취소</button>
         <button type="button" class="btn btn-primary" id="saveLoginBtn" onclick="submitAuth()">로그인</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="forgotPasswordModal">
+    <div class="modal">
+      <h3 style="margin-top:0; margin-bottom:6px;">비밀번호 찾기</h3>
+      <p style="margin-top:0; font-size:0.88rem; color:#6b7280;">가입한 이메일 주소를 입력해 주세요.</p>
+
+      <label>이메일</label>
+      <input
+        type="email"
+        id="forgotPasswordEmail"
+        placeholder="student@kookmin.ac.kr"
+        required
+      />
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+        <button type="button" class="btn btn-outline" onclick="closeForgotPassword()">취소</button>
+        <button type="button" class="btn btn-primary" onclick="requestPasswordReset()">인증 메일 보내기</button>
       </div>
     </div>
   </div>
@@ -516,6 +546,7 @@
       document.getElementById("tabLoginBtn").classList.toggle("active", !isSignup);
       document.getElementById("tabSignupBtn").classList.toggle("active", isSignup);
       document.getElementById("signupOnlyFields").style.display = isSignup ? "block" : "none";
+      document.getElementById("forgotPasswordLink").style.display = isSignup ? "none" : "block";
       document.getElementById("saveLoginBtn").textContent = isSignup ? "회원가입 완료" : "로그인";
     }
 
@@ -536,6 +567,34 @@
     }
 
     function closeLogin() { document.getElementById("loginModal").classList.remove("open"); }
+
+    function showForgotPassword() {
+      document.getElementById("loginModal").classList.remove("open");
+      document.getElementById("forgotPasswordModal").classList.add("open");
+      document.getElementById("forgotPasswordEmail").value =
+        document.getElementById("loginEmail").value;
+    }
+
+    function closeForgotPassword() {
+      document.getElementById("forgotPasswordModal").classList.remove("open");
+      document.getElementById("loginModal").classList.add("open");
+    }
+
+    async function requestPasswordReset() {
+      const email = document.getElementById("forgotPasswordEmail").value.trim().toLowerCase();
+
+      if (!email) {
+        alert("이메일 주소를 입력해 주세요.");
+        return;
+      }
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        alert("올바른 이메일 주소를 입력해 주세요.");
+        return;
+      }
+
+      alert("비밀번호 찾기 기능은 현재 준비 중입니다.");
+    }
 
     async function submitAuth() {
       const email = document.getElementById("loginEmail").value.trim().toLowerCase();
