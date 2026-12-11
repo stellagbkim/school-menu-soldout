@@ -984,12 +984,16 @@
       }
 
       const { soldOutStr, alertStr } = predictSoldOut(cornerName, menuText, list.length + 1, false);
-
+const todayStr = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+const timeMatch = soldOutStr ? soldOutStr.match(/(\d{2}:\d{2})/) : null;
+const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null;
       try {
         const res = await fetch(API_URL, {
           method: "POST",
           headers: { "Content-Type": "text/plain" },
           body: JSON.stringify({
+            predicted_sold_out_at: predictedAtKst,
+            predicted_sold_out_str: soldOutStr || "",
             action: "heart",
             menuId,
             email: currentUser.email,
