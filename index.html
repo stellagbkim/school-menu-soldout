@@ -196,6 +196,29 @@
     </div>
   </div>
 
+  <div class="modal-bg" id="changePasswordModal">
+    <div class="modal">
+      <h3 style="margin-top:0; margin-bottom:6px;">비밀번호 변경</h3>
+      <p id="changePasswordDesc" style="margin-top:0; font-size:0.88rem; color:#6b7280;">
+        현재(또는 임시) 비밀번호를 확인한 뒤 새 비밀번호로 변경합니다.
+      </p>
+
+      <label>현재(또는 임시) 비밀번호</label>
+      <input type="password" id="currentPasswordInput" placeholder="메일로 받은 임시 비밀번호 또는 현재 비밀번호" />
+
+      <label>새 비밀번호 (4자 이상)</label>
+      <input type="password" id="newPasswordInput" placeholder="새 비밀번호 입력" />
+
+      <label>새 비밀번호 확인</label>
+      <input type="password" id="confirmNewPasswordInput" placeholder="새 비밀번호 다시 입력" />
+
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+        <button type="button" class="btn btn-outline" onclick="closeChangePasswordModal()">나중에 하기</button>
+        <button type="button" class="btn btn-primary" id="submitChangePasswordBtn" onclick="submitChangePassword()">비밀번호 변경</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-bg" id="reviewModal">
     <div class="modal">
       <h3 style="margin-top:0; margin-bottom:4px;">솔직 별점 & 한 줄 평 남기기</h3>
@@ -217,6 +240,7 @@
         <label class="tag-chip"><input type="checkbox" value="오늘퀄리티좋음" /> #오늘퀄리티좋음</label>
         <label class="tag-chip"><input type="checkbox" value="회전빠름" /> #회전빠름</label>
         <label class="tag-chip"><input type="checkbox" value="조금짬" /> #조금짬</label>
+        <label class="tag-chip"><input type="checkbox" value="싱거워요" /> #싱거워요</label>
         <label class="tag-chip"><input type="checkbox" value="품절임박" /> #품절임박</label>
       </div>
 
@@ -529,7 +553,8 @@
           <span style="font-size:0.85rem; margin-right:8px;">
             ${escapeHtml(currentUser.name || "국민인")} (${escapeHtml(currentUser.email || "")}) | 알레르기: <strong>${escapeHtml(allergyTxt)}</strong>
           </span>
-          <button class="btn btn-outline" onclick="openLogin('signup')">정보수정</button>
+          <button class="btn btn-outline" onclick="openChangePasswordModal(false)" style="margin-right:6px;">비밀번호 변경</button>
+          <button class="btn btn-outline" onclick="openLogin('signup')" style="margin-right:6px;">정보수정</button>
           <button class="btn btn-primary" onclick="logout()">로그아웃</button>
         `;
       } else {
@@ -580,6 +605,66 @@
       document.getElementById("loginModal").classList.add("open");
     }
 
+    function openChangePasswordModal(isTempLogin = false, prefillCurrent = "") {
+      if (!currentUser) {
+        showToast("비밀번호 변경은 로그인 후 이용할 수 있습니다.");
+        return openLogin("login");
+      }
+      document.getElementById("changePasswordDesc").textContent = isTempLogin
+        ? "임시 비밀번호로 로그인되었습니다. 안전한 새 비밀번호로 변경해 주세요."
+        : "현재 비밀번호를 확인한 뒤 새 비밀번호로 변경합니다.";
+      document.getElementById("currentPasswordInput").value = prefillCurrent;
+      document.getElementById("newPasswordInput").value = "";
+      document.getElementById("confirmNewPasswordInput").value = "";
+      document.getElementById("changePasswordModal").classList.add("open");
+    }
+
+    function closeChangePasswordModal() {
+      document.getElementById("changePasswordModal").classList.remove("open");
+    }
+
+    async function submitChangePassword() {
+      if (!currentUser) return;
+      const currentPassword = document.getElementById("currentPasswordInput").value.trim();
+      const newPassword = document.getElementById("newPasswordInput").value.trim();
+      const confirmNewPassword = document.getElementById("confirmNewPasswordInput").value.trim();
+
+      if (!currentPassword) return alert("현재(또는 임시) 비밀번호를 입력하세요.");
+      if (newPassword.length < 4) return alert("새 비밀번호는 4자 이상 입력하세요.");
+      if (newPassword !== confirmNewPassword) return alert("새 비밀번호와 비밀번호 확인이 일치하지 않습니다.");
+
+      const btn = document.getElementById("submitChangePasswordBtn");
+      btn.disabled = true;
+      btn.textContent = "변경 중...";
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({
+            action: "change_password",
+            email: currentUser.email,
+            currentPassword,
+            newPassword
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || "비밀번호 변경에 실패했습니다.");
+          return;
+        }
+
+        closeChangePasswordModal();
+        showToast("비밀번호가 새 비밀번호로 변경되었습니다!");
+      } catch (e) {
+        console.error(e);
+        alert("서버 연결 중 오류가 발생했습니다.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "비밀번호 변경";
+      }
+    }
+
     async function requestPasswordReset() {
       const email = document.getElementById("forgotPasswordEmail").value.trim().toLowerCase();
 
@@ -613,7 +698,7 @@
 
         document.getElementById("loginEmail").value = email;
         closeForgotPassword();
-        showToast("입력하신 이메일로 임시 비밀번호를 발송했습니다.");
+        showToast("입력하신 이메일로 임시 비밀번호를 발송했습니다. 로그인 후 새 비밀번호로 변경해 주세요.");
       } catch (e) {
         console.error(e);
         alert("서버 연결 중 오류가 발생했습니다.");
@@ -660,9 +745,15 @@
         renderAuth();
         renderBreakfastBanner();
         renderMenus();
-        showToast(authMode === "signup"
-          ? `${currentUser.name}님 회원가입 및 로그인이 완료되었습니다!`
-          : `${currentUser.name}님 환영합니다!`);
+
+        if (authMode === "signup") {
+          showToast(`${currentUser.name}님 회원가입 및 로그인이 완료되었습니다!`);
+        } else if (data.mustChangePassword) {
+          showToast("임시 비밀번호로 로그인되었습니다. 새 비밀번호로 변경해 주세요.");
+          openChangePasswordModal(true, password);
+        } else {
+          showToast(`${currentUser.name}님 환영합니다!`);
+        }
       } catch (e) {
         console.error(e);
         alert("서버 연결 중 오류가 발생했습니다.");
