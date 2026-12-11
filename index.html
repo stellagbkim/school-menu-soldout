@@ -1116,11 +1116,16 @@
         let bottomHtml = "";
         if (isToday) {
           const { mealLabel, soldOutStr, alertStr } = predictSoldOut(c.corner, menuText, hearts.length, isSoldOut);
-          const heartDisabled = isSoldOut || hasLiked;
-          const heartLabel = isSoldOut
-            ? "품절됨(알림 불가)"
-            : (hasLiked ? "❤️ 알림 예약됨" : "🤍 하트");
+          const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
+        const schedule = getMealSchedule(c.corner, menuText);
+        const isLunchClosed = schedule.mealLabel === "중식 기준" && nowMins > schedule.endMin;
 
+        const heartDisabled = isSoldOut || hasLiked || isLunchClosed;
+        const heartLabel = isSoldOut
+          ? "품절됨(알림 불가)"
+          : (isLunchClosed
+              ? "중식 종료(알림 불가)"
+              : (hasLiked ? "❤️ 알림 예약됨" : "🤍 하트"));
           bottomHtml = `
             <div class="meta-box">
               ⏱️ 품절 예상${mealLabel ? ` (${mealLabel})` : ""}: <strong>${escapeHtml(soldOutStr)}</strong><br />
