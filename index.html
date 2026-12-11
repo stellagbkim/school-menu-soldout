@@ -1167,7 +1167,7 @@
           const heartBtn = card.querySelector('[data-action="heart"]');
           const soldoutBtn = card.querySelector('[data-action="soldout"]');
           const reviewBtn = card.querySelector('[data-action="review"]');
-          if (heartBtn && !isSoldOut) {
+          if (heartBtn && !isSoldOut && !isLunchClosed) {
             heartBtn.addEventListener("click", () => pressHeart(menuId, c.corner, menuText, isSoldOut));
           }
           if (soldoutBtn && !isSoldOut) {
