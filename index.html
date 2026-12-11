@@ -135,6 +135,7 @@
 
     <p class="disclaimer">
       ※ 알레르기 경고는 메뉴명 키워드 기반 추정이며, 소스·조미료 등 숨은 원재료가 포함될 수 있으므로 정확한 정보는 식당 영양사실에 확인하세요.<br />
+      ※ 허위 품절 제보 방지를 위해 배식 시작 15분 경과 여부 및 국민대 캠퍼스 반경(2.5km) 위치 정보를 함께 확인합니다.<br />
       ※ 천원의 아침밥 잔여량(총 200개)은 절단 정규분포(피크 08:45, 표준편차 25분) 및 실시간 체크인 기반 예측 모델이며, 품절 예상 시간 및 추정 칼로리는 참고용 계산값입니다.
     </p>
   </div>
@@ -260,6 +261,14 @@
     const API_URL = "https://3fdsjtbhvgng4lgjyaj5doccmm0ldgoa.lambda-url.ap-southeast-2.on.aws/";
     const BREAKFAST_QUOTA = 200;
 
+    // 허위 품절 제보 방지 기준 (국민대 캠퍼스 좌표, 허용 반경 2.5km, 배식 시작 후 최소 15분 경과)
+    const KMU_COORDS = { lat: 37.6098, lng: 126.9974 };
+    const MAX_REPORT_DISTANCE_METERS = 2500;
+    const MIN_MINUTES_AFTER_START = 15;
+
+    // 발표 시연이 배식 외 시간에 진행될 경우 true로 바꾸면 프론트 시간 차단만 잠시 해제됩니다.
+    const DEMO_BYPASS_TIME_CHECK = false;
+
     const ALLERGY_MAP = {
       "대두": ["두부", "순두부", "두유", "된장", "청국장", "콩나물", "콩비지", "유부", "간장", "콩"],
       "계란": ["계란", "달걀", "후라이", "에그", "메추리알", "오므라이스", "마요", "계란말이", "계란찜", "감자전", "단호박전", "동그랑땡"],
@@ -309,6 +318,82 @@
         .replace(/</g, amp + "lt;")
         .replace(/>/g, amp + "gt;")
         .replace(/"/g, amp + "quot;");
+    }
+
+    function calcDistanceMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = deg => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function getPositionSafe() {
+      return new Promise(resolve => {
+        if (!navigator.geolocation) {
+          resolve({ status: "unsupported" });
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          pos => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            const distance = calcDistanceMeters(KMU_COORDS.lat, KMU_COORDS.lng, lat, lng);
+            resolve({ status: "ok", lat, lng, distance });
+          },
+          err => {
+            resolve({ status: "unavailable", code: err.code });
+          },
+          { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
+        );
+      });
+    }
+
+    function getMealSchedule(cornerName, menuText) {
+      const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
+      const isBreakfast = cornerName.includes("아침") || cornerName.includes("조식");
+      const hasLunch = cornerName.includes("중식") || menuText.includes("[중식]");
+      const hasDinner = cornerName.includes("석식") || menuText.includes("[석식]");
+      const isLunchDinner = menuText.includes("[중석식]");
+
+      if (isBreakfast) {
+        return {
+          mealLabel: "조식 기준",
+          startMin: 8 * 60,
+          endMin: 10 * 60,
+          baseMin: 9 * 60 + 20,
+          minBound: 8 * 60 + 30
+        };
+      }
+      if ((hasDinner && !hasLunch && !isLunchDinner) || (hasDinner && nowMins >= 15 * 60)) {
+        return {
+          mealLabel: "석식 기준",
+          startMin: 17 * 60,
+          endMin: 19 * 60 + 30,
+          baseMin: 18 * 60 + 15,
+          minBound: 17 * 60 + 30
+        };
+      }
+      if (isLunchDinner && !hasLunch) {
+        return {
+          mealLabel: "중·석식 기준",
+          startMin: 11 * 60 + 30,
+          endMin: 19 * 60 + 30,
+          baseMin: 18 * 60,
+          minBound: 16 * 60 + 30
+        };
+      }
+      return {
+        mealLabel: "중식 기준",
+        startMin: 11 * 60 + 30,
+        endMin: 14 * 60 + 30,
+        baseMin: 13 * 60 + 40,
+        minBound: 12 * 60 + 10
+      };
     }
 
     function erf(x) {
@@ -379,7 +464,7 @@
       el.textContent = msg;
       el.style.display = "block";
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { el.style.display = "none"; }, 3800);
+      toastTimer = setTimeout(() => { el.style.display = "none"; }, 4000);
     }
 
     function estimateKcal(text) {
@@ -416,37 +501,49 @@
     }
 
     function predictSoldOut(cornerName, menuText, heartCount, isSoldOut) {
-      if (isSoldOut) return { mealLabel: "", soldOutStr: "품절됨", alertStr: "-" };
+      if (isSoldOut) {
+        return { mealLabel: "", soldOutStr: "품절됨", alertStr: "-", canPredict: false };
+      }
 
       const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
-      const isBreakfast = cornerName.includes("아침") || cornerName.includes("조식");
-      const hasLunch = cornerName.includes("중식") || menuText.includes("[중식]");
-      const hasDinner = cornerName.includes("석식") || menuText.includes("[석식]");
-      const isLunchDinner = menuText.includes("[중석식]");
+      const { mealLabel, startMin, endMin, baseMin, minBound } = getMealSchedule(cornerName, menuText);
+      const fmt = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
-      let mealLabel = "중식 기준";
-      let baseMin = 13 * 60 + 40;
-      let minBound = 12 * 60 + 10;
+      if (nowMins < startMin) {
+        return {
+          mealLabel,
+          soldOutStr: `배식 시작(${fmt(startMin)}) 후 산출`,
+          alertStr: "배식 시작 후 안내",
+          canPredict: false
+        };
+      }
 
-      if (isBreakfast) {
-        mealLabel = "조식 기준";
-        baseMin = 9 * 60 + 20;
-        minBound = 8 * 60 + 30;
-      } else if ((hasDinner && !hasLunch && !isLunchDinner) || (hasDinner && nowMins >= 15 * 60)) {
-        mealLabel = "석식 기준";
-        baseMin = 18 * 60 + 15;
-        minBound = 17 * 60 + 30;
-      } else if (isLunchDinner && !hasLunch) {
-        mealLabel = "중·석식 기준";
-        baseMin = 18 * 60;
-        minBound = 16 * 60 + 30;
+      if (nowMins > endMin) {
+        return {
+          mealLabel,
+          soldOutStr: "배식 종료",
+          alertStr: "-",
+          canPredict: false
+        };
       }
 
       const predictedMin = Math.max(minBound, baseMin - heartCount * 2);
-      const alertMin = predictedMin - 30;
-      const fmt = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+      if (predictedMin <= nowMins) {
+        return {
+          mealLabel,
+          soldOutStr: "조기 소진 주의(곧 품절 가능)",
+          alertStr: "품절 제보 시 즉시 메일",
+          canPredict: true
+        };
+      }
 
-      return { mealLabel, soldOutStr: fmt(predictedMin), alertStr: fmt(alertMin) };
+      const alertMin = Math.max(nowMins, predictedMin - 30);
+      return {
+        mealLabel,
+        soldOutStr: fmt(predictedMin),
+        alertStr: fmt(alertMin),
+        canPredict: true
+      };
     }
 
     function renderBreakfastBanner() {
@@ -464,7 +561,9 @@
       let statusDesc = "";
       let btnLabel = "방금 먹었어요";
       let btnDisabled = false;
-      const estSoldOutText = breakfastInfo?.estimatedSoldOut || "09:35 예상";
+      const estSoldOutText = isBeforeOpen
+        ? "08:00 배식 시작 후 산출"
+        : (breakfastInfo?.estimatedSoldOut || "09:35 예상");
 
       if (isWeekend) {
         remaining = 0;
@@ -871,7 +970,10 @@
       `;
     }
 
-    async function pressHeart(menuId, cornerName, menuText) {
+    async function pressHeart(menuId, cornerName, menuText, isSoldOut) {
+      if (isSoldOut || soldOutReports[menuId]) {
+        return showToast("이미 품절된 메뉴에는 하트를 누를 수 없습니다.");
+      }
       if (!currentUser) {
         showToast("하트 및 이메일 알림은 로그인 후 이용할 수 있습니다.");
         return openLogin("login");
@@ -896,8 +998,10 @@
             alertStr
           })
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
+        if (!res.ok) {
+          return showToast(data.error || "하트 처리 중 오류가 발생했습니다.");
+        }
         heartDB[menuId] = data.hearts || [...list, currentUser.email];
         renderMenus();
 
@@ -912,10 +1016,41 @@
       }
     }
 
-    async function reportSoldOut(menuId, cornerName) {
+    async function reportSoldOut(menuId, cornerName, menuText) {
       if (!currentUser) {
         showToast("품절 제보는 로그인 후 이용할 수 있습니다.");
         return openLogin("login");
+      }
+
+      // 1) 시간 검증: 배식 시작 전이나 시작 직후 15분 이내 품절 제보 방지
+      if (!DEMO_BYPASS_TIME_CHECK) {
+        const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
+        const { mealLabel, startMin, endMin } = getMealSchedule(cornerName, menuText);
+        if (nowMins < startMin) {
+          return showToast(`허위 제보 방지: ${mealLabel} 배식 시작 전에는 품절 제보를 할 수 없습니다.`);
+        }
+        if (nowMins < startMin + MIN_MINUTES_AFTER_START) {
+          return showToast(`허위 제보 방지: 배식 시작 후 ${MIN_MINUTES_AFTER_START}분 뒤부터 품절 제보가 가능합니다.`);
+        }
+        if (nowMins > endMin) {
+          return showToast(`허위 제보 방지: ${mealLabel} 배식 시간이 종료되었습니다.`);
+        }
+      }
+
+      // 2) 위치 검증: 캠퍼스 반경 확인 (PC 등 위치 미지원 시 발표 시연을 위해 경고 후 통과)
+      showToast("허위 제보 방지를 위해 위치 및 시간을 확인 중입니다...");
+      const posInfo = await getPositionSafe();
+      let locationPayload = null;
+      let locationNote = "";
+
+      if (posInfo.status === "ok") {
+        if (posInfo.distance > MAX_REPORT_DISTANCE_METERS) {
+          return showToast(`국민대 캠퍼스 반경(${MAX_REPORT_DISTANCE_METERS}m) 밖에서는 품절 제보가 제한됩니다. (현재 약 ${Math.round(posInfo.distance)}m)`);
+        }
+        locationPayload = { lat: posInfo.lat, lng: posInfo.lng, distance: Math.round(posInfo.distance) };
+        locationNote = ` · 캠퍼스 반경 내 확인(${Math.round(posInfo.distance)}m)`;
+      } else {
+        locationNote = " · PC/위치 미확인 환경 보조 통과";
       }
 
       try {
@@ -926,16 +1061,21 @@
             action: "soldout",
             menuId,
             email: currentUser.email,
-            cornerName
+            cornerName,
+            menuText,
+            location: locationPayload
           })
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
+        if (!res.ok) {
+          return showToast(data.error || "품절 제보가 제한되었습니다.");
+        }
+
         soldOutReports[menuId] = true;
         renderMenus();
 
         const sentCount = data.notifiedCount || 0;
-        showToast(`품절 상태가 실시간 반영되었습니다. (하트 예약자 ${sentCount}명에게 품절 알림 메일 발송)`);
+        showToast(`품절 제보 완료${locationNote} (하트 예약자 ${sentCount}명에게 알림 메일 발송)`);
       } catch (e) {
         console.error(e);
         showToast("품절 제보 중 오류가 발생했습니다.");
@@ -976,14 +1116,19 @@
         let bottomHtml = "";
         if (isToday) {
           const { mealLabel, soldOutStr, alertStr } = predictSoldOut(c.corner, menuText, hearts.length, isSoldOut);
+          const heartDisabled = isSoldOut || hasLiked;
+          const heartLabel = isSoldOut
+            ? "품절됨(알림 불가)"
+            : (hasLiked ? "❤️ 알림 예약됨" : "🤍 하트");
+
           bottomHtml = `
             <div class="meta-box">
-              ⏱️ 품절 예상${mealLabel ? ` (${mealLabel})` : ""}: <strong>${soldOutStr}</strong><br />
-              🔔 하트 시 알림 예정: <strong>${alertStr}</strong>${alertStr !== "-" ? " (품절 제보 시 즉시 메일)" : ""}
+              ⏱️ 품절 예상${mealLabel ? ` (${mealLabel})` : ""}: <strong>${escapeHtml(soldOutStr)}</strong><br />
+              🔔 하트 시 알림 예정: <strong>${escapeHtml(alertStr)}</strong>${(!isSoldOut && alertStr !== "-" && !alertStr.includes("후 안내")) ? " (품절 제보 시 즉시 메일)" : ""}
             </div>
             <div class="card-footer">
-              <button class="btn btn-heart ${hasLiked ? "liked" : ""}" data-action="heart">
-                ${hasLiked ? "❤️ 알림 예약됨" : "🤍 하트"} (${hearts.length})
+              <button class="btn btn-heart ${hasLiked ? "liked" : ""}" data-action="heart" ${heartDisabled ? "disabled" : ""}>
+                ${heartLabel} (${hearts.length})
               </button>
               <button class="btn btn-outline" data-action="soldout" ${isSoldOut ? "disabled" : ""}>
                 ${isSoldOut ? "품절됨" : "품절 제보"}
@@ -1017,9 +1162,15 @@
           const heartBtn = card.querySelector('[data-action="heart"]');
           const soldoutBtn = card.querySelector('[data-action="soldout"]');
           const reviewBtn = card.querySelector('[data-action="review"]');
-          if (heartBtn) heartBtn.addEventListener("click", () => pressHeart(menuId, c.corner, menuText));
-          if (soldoutBtn) soldoutBtn.addEventListener("click", () => reportSoldOut(menuId, c.corner));
-          if (reviewBtn) reviewBtn.addEventListener("click", () => openReviewModal(menuId, c.corner));
+          if (heartBtn && !isSoldOut) {
+            heartBtn.addEventListener("click", () => pressHeart(menuId, c.corner, menuText, isSoldOut));
+          }
+          if (soldoutBtn && !isSoldOut) {
+            soldoutBtn.addEventListener("click", () => reportSoldOut(menuId, c.corner, menuText));
+          }
+          if (reviewBtn) {
+            reviewBtn.addEventListener("click", () => openReviewModal(menuId, c.corner));
+          }
         }
 
         grid.appendChild(card);
