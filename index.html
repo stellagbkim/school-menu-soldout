@@ -220,10 +220,11 @@
     </p>
   </div>
 
-  <!-- 기존 모달들 동일 유지 -->
+  <!-- 로그인 / 회원가입 / 회원 정보 수정 모달 -->
   <div class="modal-bg" id="loginModal">
     <div class="modal">
-      <div class="tab-bar">
+      <h3 id="editProfileTitle" style="display:none; margin-top:0; margin-bottom:14px;">회원 정보 수정</h3>
+      <div class="tab-bar" id="authTabBar">
         <button type="button" class="tab-btn active" id="tabLoginBtn" onclick="switchAuthTab('login')">로그인</button>
         <button type="button" class="tab-btn" id="tabSignupBtn" onclick="switchAuthTab('signup')">회원가입</button>
       </div>
@@ -231,7 +232,7 @@
       <label>이메일 (품절 알림 수신용)</label>
       <input type="email" id="loginEmail" placeholder="student@kookmin.ac.kr" />
 
-      <label>비밀번호</label>
+      <label id="loginPasswordLabel">비밀번호</label>
       <input type="password" id="loginPassword" placeholder="4자 이상 입력" />
 
       <div id="forgotPasswordLink" style="text-align:right; margin-top:-6px; margin-bottom:8px;">
@@ -295,7 +296,7 @@
       <input type="password" id="confirmNewPasswordInput" placeholder="새 비밀번호 다시 입력" />
 
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
-        <button type="button" class="btn btn-outline" onclick="closeChangePasswordModal()">나중에 하기</button>
+        <button type="button" class="btn btn-outline" onclick="closeChangePasswordModal()">취소</button>
         <button type="button" class="btn btn-primary" id="submitChangePasswordBtn" onclick="submitChangePassword()">비밀번호 변경</button>
       </div>
     </div>
@@ -623,11 +624,10 @@
         };
       }
 
-      const alertMin = Math.max(nowMins, predictedMin - 30);
       return {
         mealLabel,
         soldOutStr: fmt(predictedMin),
-        alertStr: fmt(alertMin),
+        alertStr: fmt(predictedMin),
         canPredict: true
       };
     }
@@ -739,7 +739,7 @@
             ${escapeHtml(currentUser.name || "국민인")} (${escapeHtml(currentUser.email || "")}) | 알레르기: <strong>${escapeHtml(allergyTxt)}</strong>
           </span>
           <button class="btn btn-outline" onclick="openChangePasswordModal(false)" style="margin-right:6px;">비밀번호 변경</button>
-          <button class="btn btn-outline" onclick="openLogin('signup')" style="margin-right:6px;">정보수정</button>
+          <button class="btn btn-outline" onclick="openLogin('edit')" style="margin-right:6px;">정보수정</button>
           <button class="btn btn-primary" onclick="logout()">로그아웃</button>
         `;
       } else {
@@ -752,12 +752,24 @@
 
     function switchAuthTab(mode) {
       authMode = mode;
+      const isEdit = mode === "edit";
       const isSignup = mode === "signup";
+      const showExtra = isSignup || isEdit;
+
+      document.getElementById("authTabBar").style.display = isEdit ? "none" : "flex";
+      document.getElementById("editProfileTitle").style.display = isEdit ? "block" : "none";
       document.getElementById("tabLoginBtn").classList.toggle("active", !isSignup);
       document.getElementById("tabSignupBtn").classList.toggle("active", isSignup);
-      document.getElementById("signupOnlyFields").style.display = isSignup ? "block" : "none";
-      document.getElementById("forgotPasswordLink").style.display = isSignup ? "none" : "block";
-      document.getElementById("saveLoginBtn").textContent = isSignup ? "회원가입 완료" : "로그인";
+
+      const emailInput = document.getElementById("loginEmail");
+      emailInput.readOnly = isEdit;
+      emailInput.style.background = isEdit ? "#f3f4f6" : "#fff";
+
+      document.getElementById("loginPasswordLabel").textContent = isEdit ? "현재 비밀번호 확인" : "비밀번호";
+      document.getElementById("loginPassword").placeholder = isEdit ? "정보수정을 위해 현재 비밀번호 입력" : "4자 이상 입력";
+      document.getElementById("signupOnlyFields").style.display = showExtra ? "block" : "none";
+      document.getElementById("forgotPasswordLink").style.display = showExtra ? "none" : "block";
+      document.getElementById("saveLoginBtn").textContent = isEdit ? "정보수정 저장" : (isSignup ? "회원가입 완료" : "로그인");
     }
 
     function openLogin(mode = "login") {
@@ -904,7 +916,8 @@
       if (!password || password.length < 4) return alert("비밀번호를 4자 이상 입력하세요.");
 
       const allergies = [...document.querySelectorAll("#allergyCheckboxes input:checked")].map(el => el.value);
-      const payload = authMode === "signup"
+      const isSignupOrEdit = authMode === "signup" || authMode === "edit";
+      const payload = isSignupOrEdit
         ? { action: "signup", email, password, name, allergies }
         : { action: "login", email, password };
 
@@ -931,7 +944,9 @@
         renderBreakfastBanner();
         renderMenus();
 
-        if (authMode === "signup") {
+        if (authMode === "edit") {
+          showToast(`${currentUser.name}님 정보가 수정되었습니다!`);
+        } else if (authMode === "signup") {
           showToast(`${currentUser.name}님 회원가입 및 로그인이 완료되었습니다!`);
         } else if (data.mustChangePassword) {
           showToast("임시 비밀번호로 로그인되었습니다. 새 비밀번호로 변경해 주세요.");
@@ -944,7 +959,7 @@
         alert("서버 연결 중 오류가 발생했습니다.");
       } finally {
         btn.disabled = false;
-        btn.textContent = authMode === "signup" ? "회원가입 완료" : "로그인";
+        btn.textContent = authMode === "edit" ? "정보수정 저장" : (authMode === "signup" ? "회원가입 완료" : "로그인");
       }
     }
 
@@ -1316,11 +1331,12 @@
           const heartLabel = isEnded
             ? "배식 종료"
             : (isSoldOut ? "품절됨(알림 불가)" : (hasLiked ? "❤️ 알림 예약됨" : "🤍 하트"));
+          const showImmediateNote = !isEnded && !isSoldOut && alertStr !== "-" && !alertStr.includes("후 안내") && !alertStr.includes("즉시 메일");
 
           bottomHtml = `
             <div class="meta-box">
               ⏱️ 품절 예상${mealLabel ? ` (${mealLabel})` : ""}: <strong>${escapeHtml(soldOutStr)}</strong><br />
-              🔔 하트 시 알림 예정: <strong>${escapeHtml(alertStr)}</strong>${(!isEnded && !isSoldOut && alertStr !== "-" && !alertStr.includes("후 안내")) ? " (품절 제보 시 즉시 메일)" : ""}
+              🔔 하트 시 알림 예정: <strong>${escapeHtml(alertStr)}</strong>${showImmediateNote ? " (품절 제보 시 즉시 메일)" : ""}
             </div>
             <div class="card-footer">
               <button class="btn btn-heart ${hasLiked ? "liked" : ""}" data-action="heart" ${heartDisabled ? "disabled" : ""}>
