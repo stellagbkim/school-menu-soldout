@@ -40,13 +40,88 @@
     .progress-bar { background: rgba(255,255,255,0.25); height: 12px; border-radius: 99px; overflow: hidden; margin: 10px 0; }
     .progress-fill { background: #fde047; height: 100%; transition: width 0.3s; }
 
+    /* 식당별 추천 메뉴 박스 */
+    .recommend-box {
+      background: #ffffff; border: 1.5px solid #bfdbfe; border-left: 5px solid var(--primary);
+      border-radius: 14px; padding: 14px 16px; margin-bottom: 18px;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
+    }
+    .recommend-box.empty {
+      border-color: #e5e7eb; border-left-color: #9ca3af; background: #f9fafb;
+      box-shadow: none;
+    }
+    .recommend-top {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 6px;
+    }
+    .recommend-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #eff6ff; color: #1d4ed8; font-size: 0.8rem; font-weight: 700;
+      padding: 4px 10px; border-radius: 99px;
+    }
+    .recommend-box.empty .recommend-badge {
+      background: #e5e7eb; color: #4b5563;
+    }
+    .recommend-title {
+      font-weight: 700; font-size: 1rem; color: #111827; margin-bottom: 4px;
+    }
+    .recommend-items {
+      font-size: 0.88rem; color: #374151; line-height: 1.45;
+    }
+    .recommend-sub {
+      font-size: 0.78rem; color: #6b7280; margin-top: 6px;
+    }
+
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
     .card {
       background: var(--card); border-radius: 14px; padding: 16px;
       box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 2px solid transparent; position: relative;
-      display: flex; flex-direction: column;
+      display: flex; flex-direction: column; transition: 0.2s;
     }
     .card.allergy-alert { border-color: var(--danger); background: #fff5f5; }
+
+    /* 배식 종료 회색 스타일 */
+    .card.ended {
+      background: #f1f3f5;
+      border-color: #d1d5db;
+      color: #6b7280;
+      opacity: 0.72;
+      box-shadow: none;
+    }
+    .card.ended.allergy-alert {
+      background: #eceff2;
+      border-color: #cbd5e1;
+    }
+    .card.ended .corner-tag {
+      background: #e5e7eb;
+      color: #4b5563;
+    }
+    .card.ended .kcal-tag {
+      background: #e5e7eb;
+      color: #6b7280;
+    }
+    .card.ended .menu-list {
+      color: #6b7280;
+    }
+    .card.ended .meta-box {
+      background: #e5e7eb;
+      color: #4b5563;
+    }
+    .card.ended .allergy-light {
+      background: #e5e7eb;
+      color: #4b5563;
+    }
+    .card.ended .red-dot {
+      background: #9ca3af;
+      box-shadow: none;
+      animation: none;
+    }
+    .ended-pill {
+      display: inline-block; font-size: 0.74rem; font-weight: 700;
+      background: #6b7280; color: #fff; padding: 2px 7px; border-radius: 99px; margin-left: 6px;
+      vertical-align: middle;
+    }
+
     .card-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
     .corner-tag { font-size: 0.8rem; font-weight: 700; color: var(--primary); background: #eff6ff; padding: 4px 8px; border-radius: 6px; }
     .kcal-tag { font-size: 0.78rem; color: #6b7280; background: #f3f4f6; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
@@ -70,6 +145,9 @@
     .review-section {
       background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
       padding: 10px; font-size: 0.82rem;
+    }
+    .card.ended .review-section {
+      background: #e5e7eb; border-color: #d1d5db;
     }
     .review-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
     .review-tags { color: #2563eb; font-weight: 600; font-size: 0.78rem; margin-top: 4px; }
@@ -131,6 +209,8 @@
       <span id="statusText" style="font-size:0.85rem; color:#6b7280;"></span>
     </div>
 
+    <section class="recommend-box" id="recommendBox"></section>
+
     <div class="grid" id="menuGrid"></div>
 
     <p class="disclaimer">
@@ -140,6 +220,7 @@
     </p>
   </div>
 
+  <!-- 기존 모달들 동일 유지 -->
   <div class="modal-bg" id="loginModal">
     <div class="modal">
       <div class="tab-bar">
@@ -261,12 +342,9 @@
     const API_URL = "https://3fdsjtbhvgng4lgjyaj5doccmm0ldgoa.lambda-url.ap-southeast-2.on.aws/";
     const BREAKFAST_QUOTA = 200;
 
-    // 허위 품절 제보 방지 기준 (국민대 캠퍼스 좌표, 허용 반경 2.5km, 배식 시작 후 최소 15분 경과)
     const KMU_COORDS = { lat: 37.6098, lng: 126.9974 };
     const MAX_REPORT_DISTANCE_METERS = 2500;
     const MIN_MINUTES_AFTER_START = 15;
-
-    // 발표 시연이 배식 외 시간에 진행될 경우 true로 바꾸면 프론트 시간 차단만 잠시 해제됩니다.
     const DEMO_BYPASS_TIME_CHECK = false;
 
     const ALLERGY_MAP = {
@@ -394,6 +472,14 @@
         baseMin: 13 * 60 + 40,
         minBound: 12 * 60 + 10
       };
+    }
+
+    function isMealServiceEnded(cornerName, menuText, dateStatus) {
+      if (dateStatus === "past") return true;
+      if (dateStatus !== "today") return false;
+      const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
+      const { endMin } = getMealSchedule(cornerName, menuText);
+      return nowMins > endMin;
     }
 
     function erf(x) {
@@ -926,14 +1012,15 @@
       }
     }
 
-    function buildReviewBoxHtml(menuId) {
+    function buildReviewBoxHtml(menuId, isEnded = false) {
       const list = reviewsDB[menuId] || [];
+      const disabledAttr = isEnded ? "disabled" : "";
       if (list.length === 0) {
         return `
           <div class="review-section">
             <div class="review-top">
               <span style="color:#6b7280;">⭐ 아직 한 줄 평이 없어요</span>
-              <button type="button" class="btn btn-outline btn-sm" data-action="review">리뷰 쓰기</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="review" ${disabledAttr}>리뷰 쓰기</button>
             </div>
           </div>
         `;
@@ -962,7 +1049,7 @@
         <div class="review-section">
           <div class="review-top">
             <span>⭐ <strong>${avg}</strong> <span style="color:#6b7280;">(${list.length}명)</span></span>
-            <button type="button" class="btn btn-outline btn-sm" data-action="review">리뷰 쓰기</button>
+            <button type="button" class="btn btn-outline btn-sm" data-action="review" ${disabledAttr}>리뷰 쓰기</button>
           </div>
           ${topTags ? `<div class="review-tags">${topTags}</div>` : ""}
           ${recentComments}
@@ -970,7 +1057,10 @@
       `;
     }
 
-    async function pressHeart(menuId, cornerName, menuText, isSoldOut) {
+    async function pressHeart(menuId, cornerName, menuText, isSoldOut, isEnded = false) {
+      if (isEnded) {
+        return showToast("배식이 종료된 메뉴에는 하트를 누를 수 없습니다.");
+      }
       if (isSoldOut || soldOutReports[menuId]) {
         return showToast("이미 품절된 메뉴에는 하트를 누를 수 없습니다.");
       }
@@ -984,9 +1074,10 @@
       }
 
       const { soldOutStr, alertStr } = predictSoldOut(cornerName, menuText, list.length + 1, false);
-const todayStr = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
-const timeMatch = soldOutStr ? soldOutStr.match(/(\d{2}:\d{2})/) : null;
-const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null;
+      const todayStr = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+      const timeMatch = soldOutStr ? soldOutStr.match(/(\d{2}:\d{2})/) : null;
+      const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null;
+
       try {
         const res = await fetch(API_URL, {
           method: "POST",
@@ -1026,7 +1117,6 @@ const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null
         return openLogin("login");
       }
 
-      // 1) 시간 검증: 배식 시작 전이나 시작 직후 15분 이내 품절 제보 방지
       if (!DEMO_BYPASS_TIME_CHECK) {
         const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
         const { mealLabel, startMin, endMin } = getMealSchedule(cornerName, menuText);
@@ -1041,7 +1131,6 @@ const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null
         }
       }
 
-      // 2) 위치 검증: 캠퍼스 반경 확인 (PC 등 위치 미지원 시 발표 시연을 위해 경고 후 통과)
       showToast("허위 제보 방지를 위해 위치 및 시간을 확인 중입니다...");
       const posInfo = await getPositionSafe();
       let locationPayload = null;
@@ -1086,6 +1175,106 @@ const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null
       }
     }
 
+    /**
+     * 식당별 추천 메뉴 선정
+     * 1) 품절 / 배식종료 / 내 알레르기 메뉴 제외
+     * 2) 하트 수가 있으면 하트 많은 순, 하트가 모두 0개면 화면 최상단(원래 순서) 유지
+     * 3) 알레르기 체크 시 해당 메뉴가 제외되며 다음 후보로 자동 전환
+     */
+    function pickRestaurantRecommendation(caf, dateStr, dateStatus) {
+      const candidates = [];
+
+      caf.corners.forEach((c, idx) => {
+        const dayMenu = c.menus[dateStr];
+        if (!dayMenu || !Array.isArray(dayMenu.items) || dayMenu.items.length === 0) return;
+
+        const menuText = dayMenu.items.join("\n");
+        const fullSearchText = `${c.corner} ${menuText}`;
+        const menuId = `${caf.name}_${c.corner}_${dateStr}`;
+        const isSoldOut = Boolean(soldOutReports[menuId]);
+        const isEnded = isMealServiceEnded(c.corner, menuText, dateStatus);
+        const allergyHits = detectAllergies(fullSearchText);
+
+        if (isSoldOut || isEnded || allergyHits.length > 0) return;
+
+        const heartCount = (heartDB[menuId] || []).length;
+        candidates.push({
+          corner: c.corner,
+          price: dayMenu.price || "",
+          items: dayMenu.items,
+          heartCount,
+          orderIndex: idx
+        });
+      });
+
+      if (candidates.length === 0) return null;
+
+      const maxHearts = Math.max(...candidates.map(item => item.heartCount));
+      const hasAnyHearts = maxHearts > 0;
+
+      const sorted = [...candidates].sort((a, b) => {
+        if (hasAnyHearts && b.heartCount !== a.heartCount) {
+          return b.heartCount - a.heartCount;
+        }
+        return a.orderIndex - b.orderIndex;
+      });
+
+      return {
+        menu: sorted[0],
+        hasAnyHearts
+      };
+    }
+
+    function renderRecommendationBox(caf, dateStr, dateStatus) {
+      const box = document.getElementById("recommendBox");
+      if (!caf || dateStatus === "past") {
+        box.className = "recommend-box empty";
+        box.innerHTML = `
+          <div class="recommend-top">
+            <span class="recommend-badge">✨ ${escapeHtml(caf?.name || "식당")} 추천 메뉴</span>
+          </div>
+          <div class="recommend-sub">종료된 날짜에는 오늘의 추천 메뉴를 제공하지 않습니다.</div>
+        `;
+        return;
+      }
+
+      const result = pickRestaurantRecommendation(caf, dateStr, dateStatus);
+      if (!result) {
+        const allergyNote = currentUser?.allergies?.length
+          ? ` (등록된 알레르기: ${currentUser.allergies.join(", ")})`
+          : "";
+        box.className = "recommend-box empty";
+        box.innerHTML = `
+          <div class="recommend-top">
+            <span class="recommend-badge">✨ ${escapeHtml(caf.name)} 추천 메뉴</span>
+          </div>
+          <div class="recommend-title">추천할 수 있는 메뉴가 없습니다${escapeHtml(allergyNote)}</div>
+          <div class="recommend-sub">품절·배식 종료 또는 선택한 알레르기 조건에 따라 제외되었습니다. 다른 식당이나 날짜를 확인해 보세요.</div>
+        `;
+        return;
+      }
+
+      const { menu, hasAnyHearts } = result;
+      const badgeLabel = hasAnyHearts
+        ? `❤️ ${escapeHtml(caf.name)} 인기 추천 (${menu.heartCount}표)`
+        : `✨ ${escapeHtml(caf.name)} 오늘의 추천 (기본 첫 메뉴)`;
+
+      const reasonText = hasAnyHearts
+        ? "알레르기·품절·배식 종료 메뉴를 제외하고 하트가 가장 많은 메뉴를 추천했습니다."
+        : "아직 하트가 없어 알레르기·품절·배식 종료를 제외한 최상단 메뉴를 추천했습니다. 하트가 생기면 인기순으로 바뀌며, 알레르기 체크 시 다음 메뉴로 자동 전환됩니다.";
+
+      box.className = "recommend-box";
+      box.innerHTML = `
+        <div class="recommend-top">
+          <span class="recommend-badge">${badgeLabel}</span>
+          <span style="font-size:0.82rem; font-weight:600; color:#4b5563;">${escapeHtml(menu.price)}</span>
+        </div>
+        <div class="recommend-title">${escapeHtml(menu.corner)}</div>
+        <div class="recommend-items">${escapeHtml(menu.items.join(" · "))}</div>
+        <div class="recommend-sub">${escapeHtml(reasonText)}</div>
+      `;
+    }
+
     function renderMenus() {
       const cafIdx = document.getElementById("cafeteriaSelect").value;
       const dateStr = document.getElementById("dateSelect").value;
@@ -1097,6 +1286,8 @@ const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null
 
       const dateStatus = compareDateWithToday(dateStr);
       const isToday = dateStatus === "today";
+      renderRecommendationBox(caf, dateStr, dateStatus);
+
       let renderedCount = 0;
 
       caf.corners.forEach(c => {
@@ -1110,37 +1301,36 @@ const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null
         const hearts = heartDB[menuId] || [];
         const hasLiked = currentUser && hearts.includes(currentUser.email);
         const isSoldOut = Boolean(soldOutReports[menuId]);
+        const isEnded = isMealServiceEnded(c.corner, menuText, dateStatus);
 
         const allergyHits = detectAllergies(fullSearchText);
         const kcal = estimateKcal(fullSearchText);
 
         const card = document.createElement("div");
-        card.className = `card ${allergyHits.length ? "allergy-alert" : ""}`;
+        card.className = `card ${allergyHits.length ? "allergy-alert" : ""} ${isEnded ? "ended" : ""}`;
 
         let bottomHtml = "";
         if (isToday) {
           const { mealLabel, soldOutStr, alertStr } = predictSoldOut(c.corner, menuText, hearts.length, isSoldOut);
-          const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
-        const schedule = getMealSchedule(c.corner, menuText);
+          const heartDisabled = isSoldOut || hasLiked || isEnded;
+          const heartLabel = isEnded
+            ? "배식 종료"
+            : (isSoldOut ? "품절됨(알림 불가)" : (hasLiked ? "❤️ 알림 예약됨" : "🤍 하트"));
 
-        const heartDisabled = isSoldOut || hasLiked;
-        const heartLabel = isSoldOut
-          ? "품절됨(알림 불가)"
-          : (hasLiked ? "❤️ 알림 예약됨" : "🤍 하트");
           bottomHtml = `
             <div class="meta-box">
               ⏱️ 품절 예상${mealLabel ? ` (${mealLabel})` : ""}: <strong>${escapeHtml(soldOutStr)}</strong><br />
-              🔔 하트 시 알림 예정: <strong>${escapeHtml(alertStr)}</strong>${(!isSoldOut && alertStr !== "-" && !alertStr.includes("후 안내")) ? " (품절 제보 시 즉시 메일)" : ""}
+              🔔 하트 시 알림 예정: <strong>${escapeHtml(alertStr)}</strong>${(!isEnded && !isSoldOut && alertStr !== "-" && !alertStr.includes("후 안내")) ? " (품절 제보 시 즉시 메일)" : ""}
             </div>
             <div class="card-footer">
               <button class="btn btn-heart ${hasLiked ? "liked" : ""}" data-action="heart" ${heartDisabled ? "disabled" : ""}>
                 ${heartLabel} (${hearts.length})
               </button>
-              <button class="btn btn-outline" data-action="soldout" ${isSoldOut ? "disabled" : ""}>
-                ${isSoldOut ? "품절됨" : "품절 제보"}
+              <button class="btn btn-outline" data-action="soldout" ${isSoldOut || isEnded ? "disabled" : ""}>
+                ${isEnded ? "배식 종료" : (isSoldOut ? "품절됨" : "품절 제보")}
               </button>
             </div>
-            ${buildReviewBoxHtml(menuId)}
+            ${buildReviewBoxHtml(menuId, isEnded)}
           `;
         } else {
           const noticeMsg = dateStatus === "future"
@@ -1151,7 +1341,10 @@ const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null
 
         card.innerHTML = `
           <div class="card-header">
-            <span class="corner-tag">${escapeHtml(c.corner)} ${escapeHtml(dayMenu.price || "")}</span>
+            <span class="corner-tag">
+              ${escapeHtml(c.corner)} ${escapeHtml(dayMenu.price || "")}
+              ${isEnded && isToday ? `<span class="ended-pill">배식 종료</span>` : ""}
+            </span>
             <span class="kcal-tag">약 ${kcal} kcal</span>
           </div>
           ${allergyHits.length ? `
@@ -1168,14 +1361,14 @@ const predictedAtKst = timeMatch ? `${todayStr}T${timeMatch[1]}:00+09:00` : null
           const heartBtn = card.querySelector('[data-action="heart"]');
           const soldoutBtn = card.querySelector('[data-action="soldout"]');
           const reviewBtn = card.querySelector('[data-action="review"]');
-          if (heartBtn && !isSoldOut) {
-            heartBtn.addEventListener("click", () => pressHeart(menuId, c.corner, menuText, isSoldOut));
+          if (heartBtn && !isSoldOut && !isEnded) {
+            heartBtn.addEventListener("click", () => pressHeart(menuId, c.corner, menuText, isSoldOut, isEnded));
           }
-          if (soldoutBtn && !isSoldOut) {
+          if (soldoutBtn && !isSoldOut && !isEnded) {
             soldoutBtn.addEventListener("click", () => reportSoldOut(menuId, c.corner, menuText));
           }
-          if (reviewBtn) {
-            reviewBtn.addEventListener("click", () => pressHeart(menuId, c.corner, menuText, isSoldOut));
+          if (reviewBtn && !isEnded) {
+            reviewBtn.addEventListener("click", () => openReviewModal(menuId, c.corner));
           }
         }
 
