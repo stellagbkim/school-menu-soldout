@@ -916,11 +916,12 @@
       if (!password || password.length < 4) return alert("비밀번호를 4자 이상 입력하세요.");
 
       const allergies = [...document.querySelectorAll("#allergyCheckboxes input:checked")].map(el => el.value);
-      const isSignupOrEdit = authMode === "signup" || authMode === "edit";
-      const payload = isSignupOrEdit
-        ? { action: "signup", email, password, name, allergies }
-        : { action: "login", email, password };
-
+      const payload =
+        authMode === "edit"
+          ? { action: "update_profile", email, password, name, allergies }
+          : authMode === "signup"
+          ? { action: "signup", email, password, name, allergies }
+          : { action: "login", email, password };
       const btn = document.getElementById("saveLoginBtn");
       btn.disabled = true;
       btn.textContent = "처리 중...";
