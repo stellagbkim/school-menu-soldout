@@ -153,6 +153,18 @@
     .review-tags { color: #2563eb; font-weight: 600; font-size: 0.78rem; margin-top: 4px; }
     .review-comment { color: #374151; margin-top: 4px; line-height: 1.35; }
     .review-time { color: #9ca3af; font-size: 0.74rem; }
+    .review-summary {
+      color: #1d4ed8; background: #eff6ff; border-radius: 6px;
+      padding: 5px 8px; font-size: 0.78rem; font-weight: 600; margin-top: 6px;
+    }
+    .card.ended .review-summary {
+      background: #dfe3e8; color: #4b5563;
+    }
+    .report-prompt {
+      font-size: 0.78rem; color: #b45309; background: #fffbeb;
+      border: 1px solid #fde68a; border-radius: 8px; padding: 6px 8px;
+      margin: -2px 0 10px; line-height: 1.35;
+    }
 
     .empty-state {
       grid-column: 1 / -1; text-align: center; padding: 40px 16px;
@@ -1038,6 +1050,7 @@
               <span style="color:#6b7280;">⭐ 아직 한 줄 평이 없어요</span>
               <button type="button" class="btn btn-outline btn-sm" data-action="review" ${disabledAttr}>리뷰 쓰기</button>
             </div>
+            <div class="review-summary" style="color:#6b7280; background:#f1f5f9;">리뷰 요약: 아직 등록된 리뷰가 없어 요약할 수 없어요.</div>
           </div>
         `;
       }
@@ -1045,11 +1058,14 @@
       const avg = (list.reduce((acc, r) => acc + Number(r.rating || 0), 0) / list.length).toFixed(1);
       const tagMap = {};
       list.forEach(r => (r.tags || []).forEach(t => { tagMap[t] = (tagMap[t] || 0) + 1; }));
-      const topTags = Object.entries(tagMap)
+      const topTagsSummary = Object.entries(tagMap)
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
-        .map(([t]) => `#${escapeHtml(t)}`)
-        .join(" ");
+        .slice(0, 2)
+        .map(([t, cnt]) => `#${escapeHtml(t)}(${cnt}명)`)
+        .join(", ");
+      const summaryLine = topTagsSummary
+        ? `리뷰 요약 (${list.length}건): 평균 ${avg}점 · ${topTagsSummary}`
+        : `리뷰 요약 (${list.length}건): 평균 ${avg}점`;
 
       const recentComments = list
         .filter(r => r.comment)
@@ -1067,7 +1083,7 @@
             <span>⭐ <strong>${avg}</strong> <span style="color:#6b7280;">(${list.length}명)</span></span>
             <button type="button" class="btn btn-outline btn-sm" data-action="review" ${disabledAttr}>리뷰 쓰기</button>
           </div>
-          ${topTags ? `<div class="review-tags">${topTags}</div>` : ""}
+          <div class="review-summary">${summaryLine}</div>
           ${recentComments}
         </div>
       `;
@@ -1192,10 +1208,10 @@
     }
 
     /**
-     * 식당별 추천 메뉴 선정
-     * 1) 품절 / 배식종료 / 내 알레르기 메뉴 제외
-     * 2) 하트 수가 있으면 하트 많은 순, 하트가 모두 0개면 화면 최상단(원래 순서) 유지
-     * 3) 알레르기 체크 시 해당 메뉴가 제외되며 다음 후보로 자동 전환
+- 식당별 추천 메뉴 선정
+- 1) 품절 / 배식종료 / 내 알레르기 메뉴 제외
+- 2) 하트 수가 있으면 하트 많은 순, 하트가 모두 0개면 화면 최상단(원래 순서) 유지
+- 3) 알레르기 체크 시 해당 메뉴가 제외되며 다음 후보로 자동 전환
      */
     function pickRestaurantRecommendation(caf, dateStr, dateStatus) {
       const candidates = [];
@@ -1327,7 +1343,10 @@
 
         let bottomHtml = "";
         if (isToday) {
-          const { mealLabel, soldOutStr, alertStr } = predictSoldOut(c.corner, menuText, hearts.length, isSoldOut);
+          const { mealLabel, soldOutStr, alertStr, canPredict } = predictSoldOut(c.corner, menuText, hearts.length, isSoldOut);
+          const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
+          const { startMin } = getMealSchedule(c.corner, menuText);
+          const showReportPrompt = !isEnded && !isSoldOut && canPredict && (nowMins >= startMin + MIN_MINUTES_AFTER_START);
           const heartDisabled = isSoldOut || hasLiked || isEnded;
           const heartLabel = isEnded
             ? "배식 종료"
@@ -1347,6 +1366,7 @@
                 ${isEnded ? "배식 종료" : (isSoldOut ? "품절됨" : "품절 제보")}
               </button>
             </div>
+            ${showReportPrompt ? `<div class="report-prompt">🍽️ 지금 식사 중이신가요? 품절됐다면 제보해 주세요.</div>` : ""}
             ${buildReviewBoxHtml(menuId, isEnded)}
           `;
         } else {
